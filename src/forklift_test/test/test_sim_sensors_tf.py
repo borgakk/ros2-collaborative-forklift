@@ -136,8 +136,10 @@ class TestSensorsAndTf(unittest.TestCase):
 
         def at(deg):
             return r[np.argmin(np.abs(angles - math.radians(deg)))]
-        # Spawn at (-6, 0), pointed to +x: side walls at y = +/-6 and a column face 4.1 m in front.
-        self.assertAlmostEqual(at(90), 6.0, delta=0.1)
+        # Spawn at (-6, 0), pointed to +x: the south wall at y = -6, the front of the west
+        # rack (y = 4.8, its x range -5.9 to -4.5 covers the sensor at x = -5.8) to the north,
+        # and a column face 4.1 m in front.
+        self.assertAlmostEqual(at(90), 4.8, delta=0.1)
         self.assertAlmostEqual(at(-90), 6.0, delta=0.1)
         self.assertAlmostEqual(at(0), 4.10, delta=0.1)
         # The lowered fork shanks block the scan near +/-61 deg (documented self-occlusion).

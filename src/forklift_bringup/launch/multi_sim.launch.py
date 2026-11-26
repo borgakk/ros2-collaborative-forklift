@@ -38,6 +38,18 @@ def include(pkg, launch_file, **args):
         .items())
 
 
+def mission_file(context):
+    """Set FORKLIFT_MISSION_FILE for all nodes of this launch (mission:=racks or a file path)."""
+    name = LaunchConfiguration('mission').perform(context)
+    if name in ('', 'default'):
+        return []
+    path = (name if os.path.sep in name or name.endswith('.yaml')
+            else share('forklift_task_manager', 'config', f'warehouse_mission_{name}.yaml'))
+    if not os.path.isfile(path):
+        raise RuntimeError(f'mission:={name}: file {path} does not exist')
+    return [SetEnvironmentVariable('FORKLIFT_MISSION_FILE', path)]
+
+
 def robots(context):
     fleet_file = share('forklift_fleet', 'config', 'fleet.yaml')
     with open(fleet_file, encoding='utf-8') as f:
@@ -82,6 +94,10 @@ def generate_launch_description():
                                           'standard | high_lift | mecanum for all robots'),
         DeclareLaunchArgument('start_mission', default_value='false',
                               description='Start the fleet mission automatically'),
+        DeclareLaunchArgument('mission', default_value='default',
+                              description='default (3 boxes to the shelves) | racks (3 boxes to '
+                                          'the two-level racks, docs/racks.md) | a path'),
+        OpaqueFunction(function=mission_file),
         include('forklift_simulation', 'gazebo.launch.py', gui=LaunchConfiguration('gui'),
                 spawn_robot='false'),
         OpaqueFunction(function=robots),

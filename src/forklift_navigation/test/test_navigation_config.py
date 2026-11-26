@@ -164,6 +164,8 @@ def occupied_near(x, y, radius=0.1):
     ('west wall', -8.0, 0.0), ('east wall', 8.0, -4.0), ('south wall', 0.0, -6.0),
     ('north wall', -6.0, 6.0), ('column west face', -1.65, 0.0), ('column east face', 1.65, 0.0),
     ('platform SHELF_02 front', 0.0, 4.8), ('east rack front', 6.8, 0.0),
+    ('north rack west front', -5.2, 4.8), ('north rack east front', 5.2, 4.8),
+    ('north rack west side', -5.9, 5.4), ('north rack east side', 5.9, 5.4),
 ])
 def test_map_aligned_with_world(name, x, y):
     """The known world structure is in the map, near (10 cm) its world position."""

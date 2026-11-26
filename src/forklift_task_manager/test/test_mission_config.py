@@ -30,7 +30,9 @@ def test_shipped_mission_is_valid(mission):
     assert mission.box_ids == ('BOX_A', 'BOX_B', 'BOX_C')
     assert [b.payload for b in mission.boxes] == [
         'BOX_A:SHELF_01', 'BOX_B:SHELF_03', 'BOX_C:SHELF_02']
-    assert set(mission.destinations) == {'SHELF_01', 'SHELF_02', 'SHELF_03'}
+    assert set(mission.destinations) == {
+        'SHELF_01', 'SHELF_02', 'SHELF_03', 'RACK_W_LOW', 'RACK_W_HIGH', 'RACK_E_LOW',
+        'RACK_E_HIGH'}
     assert mission.qr_edge_length == pytest.approx(0.30)
 
 
@@ -148,3 +150,57 @@ def test_invalid_yaml_rejected(tmp_path):
     f.write_text('boxes: [unclosed')
     with pytest.raises(MissionConfigError, match='invalid YAML'):
         load_mission(f)
+
+
+# ---------------------------------------------------------------- racks, variants, camera_verify
+
+RACKS_FILE = MISSION_FILE.parent / 'warehouse_mission_racks.yaml'
+
+
+def test_rack_destinations_have_two_levels_with_the_pose_of_the_shelves(mission):
+    d = mission.destinations
+    assert (d['RACK_W_LOW'].surface_height, d['RACK_W_HIGH'].surface_height) == (0.30, 1.30)
+    assert (d['RACK_E_LOW'].surface_height, d['RACK_E_HIGH'].surface_height) == (0.30, 1.30)
+    for k in ('RACK_W_LOW', 'RACK_W_HIGH'):
+        assert (d[k].pose.x, d[k].pose.y) == (d['RACK_W_LOW'].pose.x, 5.3)   # same pose
+        assert d[k].face_offset == 0.5 and d[k].pose.yaw == d['SHELF_01'].pose.yaw
+    # the camera is on the carriage: every deck is checked by the camera unless it is disabled
+    assert all(d[k].camera_verify for k in d)
+
+
+def test_the_racks_mission_extends_the_default_mission():
+    racks, default = load_mission(RACKS_FILE), load_mission(MISSION_FILE)
+    assert racks.box_ids == ('BOX_D', 'BOX_E', 'BOX_F')
+    assert [b.payload for b in racks.boxes] == [
+        'BOX_D:RACK_W_HIGH', 'BOX_E:RACK_E_LOW', 'BOX_F:RACK_W_LOW']
+    assert racks.destinations == default.destinations and racks.pickups == default.pickups
+    assert racks.load == default.load and racks.home == default.home
+    assert racks.staging_gap == default.staging_gap
+
+
+def test_extends_replaces_top_level_keys_and_detects_loops(tmp_path):
+    from forklift_task_manager.mission_config import read_mission_data
+    (tmp_path / 'base.yaml').write_text(MISSION_FILE.read_text())
+    (tmp_path / 'child.yaml').write_text(
+        'extends: base.yaml\nboxes:\n  - {id: BOX_X, destination: SHELF_01, pickup: PICK_01}\n')
+    data = read_mission_data(tmp_path / 'child.yaml')
+    assert [b['id'] for b in data['boxes']] == ['BOX_X'] and 'extends' not in data
+    assert data['destinations'] == RAW['destinations']
+    (tmp_path / 'a.yaml').write_text('extends: b.yaml\n')
+    (tmp_path / 'b.yaml').write_text('extends: a.yaml\n')
+    with pytest.raises(MissionConfigError, match='loop'):
+        read_mission_data(tmp_path / 'a.yaml')
+
+
+def test_camera_verify_must_be_a_boolean():
+    parse_mission(mutated(lambda d: d['destinations']['SHELF_01'].update(camera_verify=False)))
+    with pytest.raises(MissionConfigError, match='camera_verify'):
+        parse_mission(mutated(lambda d: d['destinations']['SHELF_01'].update(camera_verify=1)))
+
+
+def test_the_environment_variable_selects_the_mission_file(monkeypatch):
+    from forklift_task_manager.mission_config import default_mission_path
+    monkeypatch.setenv('FORKLIFT_MISSION_FILE', str(RACKS_FILE))
+    assert default_mission_path() == str(RACKS_FILE)
+    monkeypatch.delenv('FORKLIFT_MISSION_FILE')
+    assert default_mission_path().endswith('warehouse_mission.yaml')

@@ -12,6 +12,7 @@ load_handler:
     transport_clearance: 0.18        # pallet bottom during transport (higher than the LiDAR plane at 0.12)
     place_clearance: 0.05            # pallet bottom above the platform when the robot moves in
     release_gap: 0.05                # fork top below the deck underside after the release
+    verify_raised_above: 0.35        # deck height above which the camera checks the load before the forks go down
     # Docking geometry
     heel_gap: 0.02                   # distance from the shanks to the pallet front face
     pre_insert_tip_gap: 0.10         # distance from the fork tips to the pallet before the insertion

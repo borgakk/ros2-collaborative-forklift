@@ -26,6 +26,8 @@ import yaml
 PKG = pathlib.Path(__file__).resolve().parents[1]
 DEFAULT_MISSION = PKG.parent / 'forklift_task_manager' / 'config' / 'warehouse_mission.yaml'
 DEFAULT_DECOYS = PKG / 'config' / 'test_decoys.yaml'
+# the default mission and the variants (warehouse_mission_<name>.yaml, other box ids)
+ALL_MISSIONS = [DEFAULT_MISSION] + sorted(DEFAULT_MISSION.parent.glob('warehouse_mission_*.yaml'))
 PX_PER_MODULE = 16
 FRICTION = 0.8          # wood/cardboard on steel forks and concrete
 
@@ -111,10 +113,21 @@ def build_model_config(name, payload):
             f'</model>\n')
 
 
-def generate(mission_path=DEFAULT_MISSION, decoys_path=DEFAULT_DECOYS, out_dir=PKG / 'models'):
-    """Write all load models. Return {model name: payload}."""
-    mission = load_mission(mission_path)
-    loads = [(model_name(b.box_id), b.payload) for b in mission.boxes]
+def generate(mission_path=None, decoys_path=DEFAULT_DECOYS, out_dir=PKG / 'models'):
+    """
+    Write all load models. Return {model name: payload}.
+
+    mission_path: one mission file; None = the default mission and all variants.
+    """
+    paths = ALL_MISSIONS if mission_path is None else [mission_path]
+    missions = [load_mission(p) for p in paths]
+    mission = missions[0]
+    loads = []
+    for m in missions:
+        for b in m.boxes:
+            if model_name(b.box_id) in {n for n, _ in loads}:
+                continue
+            loads.append((model_name(b.box_id), b.payload))
     decoys = yaml.safe_load(pathlib.Path(decoys_path).read_text()).get('decoys', [])
     loads += [(model_name(d['name']), d['payload']) for d in decoys]
     written = {}
@@ -134,7 +147,8 @@ def generate(mission_path=DEFAULT_MISSION, decoys_path=DEFAULT_DECOYS, out_dir=P
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[1])
-    parser.add_argument('--mission', default=str(DEFAULT_MISSION))
+    parser.add_argument('--mission', default=None,
+                        help='one mission file (default: the default mission and all variants)')
     parser.add_argument('--decoys', default=str(DEFAULT_DECOYS))
     parser.add_argument('--out', default=str(PKG / 'models'))
     args = parser.parse_args()

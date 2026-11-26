@@ -15,6 +15,7 @@ Concurrency: the action callbacks are coroutines. They wait for futures (actions
 services, a 20 Hz tick). Thus, a single-threaded executor keeps all subscriptions active.
 """
 
+import collections
 import math
 import signal
 
@@ -69,6 +70,7 @@ class LoadHandler(Node):
 
     def __init__(self):
         super().__init__('load_handler')
+        self.seen = collections.Counter()      # detection statistics of the last identify
         p = lambda name, default: self.declare_parameter(name, default).value  # noqa: E731
         self.mission = load_mission(p('mission_file', '') or default_mission_path())
         self.fork_min_height = p('fork_min_height', 0.05)
@@ -79,6 +81,9 @@ class LoadHandler(Node):
         self.transport_clearance = p('transport_clearance', 0.18)
         self.place_clearance = p('place_clearance', 0.05)
         self.release_gap = p('release_gap', 0.05)
+        # Above this deck height the camera checks the load before the forks go down (the
+        # camera is on the carriage: lowering first would take the QR code out of its view).
+        self.verify_raised_above = p('verify_raised_above', 0.35)
         self.heel_gap = p('heel_gap', 0.02)
         self.pre_insert_tip_gap = p('pre_insert_tip_gap', 0.10)
         self.lateral_tol = p('lateral_tolerance', 0.03)
@@ -397,9 +402,14 @@ class LoadHandler(Node):
         best, best_lat = None, None
         for det in msg.detections:
             if not det.pose_valid:
+                self.seen['no_pose'] += 1
                 continue
             load = self.detection_to_load(det, self.base_frame)
-            if load is None or load.x <= 0:
+            if load is None:
+                self.seen['no_transform'] += 1
+                continue
+            if load.x <= 0:
+                self.seen['behind'] += 1
                 continue
             if best is None or abs(load.y) < best_lat:
                 best, best_lat = det, abs(load.y)
@@ -409,10 +419,13 @@ class LoadHandler(Node):
         """Collect detections of the box in front. Return its robust load pose in odom."""
         target, deadline, last_seen = RobustTarget(), self.now() + self.detect_timeout, None
         unreadable = other = None
+        self.seen = collections.Counter()
         while self.now() < deadline:
             self.check_cancel(goal_handle)
             msg, self.detections = self.detections, None
             if msg is not None:
+                self.seen['messages'] += 1
+                self.seen['detections'] += len(msg.detections)
                 if any(not d.valid and d.payload == '' for d in msg.detections):
                     unreadable = True
                 det = self.front_detection(msg)
@@ -436,7 +449,8 @@ class LoadHandler(Node):
         if unreadable and len(target) == 0:
             raise HandlingFailure('QR_UNREADABLE', 'a QR code is in view but cannot be decoded')
         raise HandlingFailure('BOX_NOT_VISIBLE',
-                              f'{box.box_id} not seen within {self.detect_timeout:.0f} s')
+                              f'{box.box_id} not seen within {self.detect_timeout:.0f} s '
+                              f'(detection messages: {dict(self.seen)})')
 
     def refine(self, target, box):
         """Add new detections of the box to the target estimate (if there are new detections)."""
@@ -844,13 +858,32 @@ class LoadHandler(Node):
             # Park at the insertion height (the next pickup starts there). Do not park on the lower
             # hard stop of the lift. In Gazebo, if the joint is on its limit while the robot moves,
             # the joint stays there and the next lift has a timeout (docs/gazebo_setup.md).
-            lowering = await self.start_fork(h.insert)
-
-            # Independent check: the camera must now see the box at its destination. The forks
-            # go down while the camera collects detections.
+            raised = dest.surface_height > self.verify_raised_above
+            lowering = None
+            if not (raised and dest.camera_verify):
+                lowering = await self.start_fork(h.insert)
+            if not dest.camera_verify:
+                # This destination is not checked by the camera (its option). The lift effort
+                # (released, not pulled back) and the LiDAR face check are the checks. The
+                # errors are NaN: nobody measured them.
+                await self.finish_fork(lowering, goal_handle)
+                result.placement_error = float('nan')
+                result.placement_yaw_error_deg = float('nan')
+                result.success = True
+                result.message = (f'{box.box_id} placed at {dest.dest_id} (not verified by the '
+                                  'camera: disabled for this destination)')
+                log.info(result.message)
+                goal_handle.succeed()
+                return result
+            # Independent check: the camera must now see the box at its destination. On a low
+            # platform the forks go down while the camera collects detections. On a high deck
+            # the forks stay up (the camera is on the carriage, thus it sees the load there as
+            # it sees a load on the floor), then they go down.
             self.publish_feedback(goal_handle, 'verify')
             self.detections = None
             target, _ = await self.identify_at_destination(box, goal_handle)
+            if lowering is None:
+                lowering = await self.start_fork(h.insert)
             await self.finish_fork(lowering, goal_handle)
             seen = self.frame_transform('map', self.odom_frame).compose(target.estimate())
             result.placement_error = float(math.hypot(seen.x - dest.pose.x, seen.y - dest.pose.y))

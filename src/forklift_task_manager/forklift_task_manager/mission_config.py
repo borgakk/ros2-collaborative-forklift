@@ -36,6 +36,11 @@ class Destination:
     pose: Pose2D
     surface_height: float
     face_offset: float
+    # False: the QR code of a load on this platform is outside the field of view of the camera
+    # (the camera at 2.0 m looks down; the code of a load on a deck above about 1 m is higher
+    # than the top of the image from the staging pose). The placement is not verified by the
+    # camera there (the lift effort and the LiDAR face check remain).
+    camera_verify: bool = True
 
 
 @dataclass(frozen=True)
@@ -239,12 +244,16 @@ def parse_mission(data):
                for k, v in _require(data, 'pickups', 'mission').items()}
     destinations = {}
     for k, v in _require(data, 'destinations', 'mission').items():
+        verify = v.get('camera_verify', True)
+        if not isinstance(verify, bool):
+            raise MissionConfigError(f'destinations.{k}.camera_verify: expected true or false')
         destinations[_id(k, 'destinations')] = Destination(
             k, _pose(v, f'destinations.{k}'),
             _number(_require(v, 'surface_height', f'destinations.{k}'),
                     f'destinations.{k}.surface_height'),
             _number(_require(v, 'face_offset', f'destinations.{k}'),
-                    f'destinations.{k}.face_offset', positive=True))
+                    f'destinations.{k}.face_offset', positive=True),
+            verify)
     if set(pickups) & set(destinations):
         raise MissionConfigError('pickup and destination ids must be distinct')
 
@@ -277,19 +286,50 @@ def parse_mission(data):
                          destinations, tuple(boxes))
 
 
-def load_mission(path):
-    """Load and validate a mission YAML file."""
+def _read_yaml(path):
     with open(path, encoding='utf-8') as f:
         try:
-            data = yaml.safe_load(f)
+            return yaml.safe_load(f)
         except yaml.YAMLError as exc:
             raise MissionConfigError(f'{path}: invalid YAML: {exc}') from exc
-    return parse_mission(data)
+
+
+def read_mission_data(path, _seen=()):
+    """
+    Read a mission YAML file. `extends: <file>` (relative to this file) takes the file as the base.
+
+    The keys of the extending file replace the same top-level keys of the base. A variant
+    mission (other boxes, the same warehouse) needs only its `boxes`.
+    """
+    import os
+    data = _read_yaml(path)
+    base = data.get('extends') if isinstance(data, dict) else None
+    if base is None:
+        return data
+    full = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(path)), str(base)))
+    if full in _seen or os.path.abspath(path) in _seen:
+        raise MissionConfigError(f'{path}: extends loop at {full}')
+    merged = dict(read_mission_data(full, _seen + (os.path.abspath(path),)))
+    merged.update({k: v for k, v in data.items() if k != 'extends'})
+    return merged
+
+
+def load_mission(path):
+    """Load and validate a mission YAML file."""
+    return parse_mission(read_mission_data(path))
 
 
 def default_mission_path():
-    """Installed path of the default mission file."""
+    """
+    Return the mission file that all nodes use when they get no `mission_file` parameter.
+
+    The environment variable FORKLIFT_MISSION_FILE overrides the installed default (the launch
+    argument `mission:=racks` of multi_sim.launch.py sets it for all nodes of the launch).
+    """
     from ament_index_python.packages import get_package_share_directory
     import os
+    env = os.environ.get('FORKLIFT_MISSION_FILE', '')
+    if env:
+        return env
     return os.path.join(get_package_share_directory('forklift_task_manager'), 'config',
                         'warehouse_mission.yaml')

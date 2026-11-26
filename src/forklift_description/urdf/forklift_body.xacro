@@ -373,10 +373,14 @@
     </link>
 
     <xacro:property name="cm" value="${sn['camera']}"/>
+    <!-- cm['on_lift']: the camera is a child of the fork carriage. At lift q = 0 it has the pose
+         that cm['x'] and cm['z'] give in base_link; it rises with the forks. The carriage frame at
+         q = 0 is at (ms.x + cg.x_offset, g + lf.min_height) in base_link, the axes are the same. -->
+    <xacro:property name="cam_on_lift" value="${cm.get('on_lift', False)}"/>
     <joint name="camera_joint" type="fixed">
-      <parent link="base_link"/>
+      <parent link="${'fork_carriage_link' if cam_on_lift else 'base_link'}"/>
       <child link="camera_link"/>
-      <origin xyz="${cm['x']} 0 ${g + cm['z']}" rpy="0 ${cm['pitch']} 0"/>
+      <origin xyz="${(cm['x'] - ms['x'] - cg['x_offset']) if cam_on_lift else cm['x']} 0 ${(cm['z'] - lf['min_height']) if cam_on_lift else (g + cm['z'])}" rpy="0 ${cm['pitch']} 0"/>
     </joint>
     <link name="camera_link">
       <visual>

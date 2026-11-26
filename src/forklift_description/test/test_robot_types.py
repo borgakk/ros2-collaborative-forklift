@@ -183,16 +183,36 @@ def test_centre_of_mass_is_inside_the_support_polygon_at_every_height(robot_type
 
 # ----------------------------------------------------------------------------- mission
 
-@pytest.mark.parametrize('robot_type', sorted(OVERLAYS))
-def test_each_type_can_place_a_load_on_every_mission_platform(robot_type):
-    """The existing mission must be possible with each robot type (the lift range is enough)."""
+def needed_lift(robot_type, destination):
+    """Lift joint position that the placement on the destination needs (load_handler heights)."""
     m = mission()
     p = params_of(robot_type)
     pocket = m['load']['pallet']['height'] - m['load']['pallet']['deck_thickness']
-    for name, dest in m['destinations'].items():
-        needed_q = dest['surface_height'] + place_clearance() + pocket - p['lift']['min_height']
-        assert needed_q < p['lift']['max_travel'] - 0.02, \
-            f'{robot_type} cannot reach {name}: needs q={needed_q:.2f}'
+    return (m['destinations'][destination]['surface_height'] + place_clearance() + pocket
+            - p['lift']['min_height'])
+
+
+def reachable_destinations(robot_type):
+    p = params_of(robot_type)
+    return {name for name in mission()['destinations']
+            if needed_lift(robot_type, name) < p['lift']['max_travel'] - 0.02}
+
+
+UPPER_DECKS = {'RACK_W_HIGH', 'RACK_E_HIGH'}
+
+
+@pytest.mark.parametrize('robot_type', sorted(OVERLAYS))
+def test_each_type_can_place_a_load_on_the_shelves_and_the_lower_rack_decks(robot_type):
+    """The existing mission (shelves) and the lower decks of the racks suit every robot type."""
+    wanted = set(mission()['destinations']) - UPPER_DECKS
+    missing = wanted - reachable_destinations(robot_type)
+    assert not missing, f'{robot_type} cannot reach {sorted(missing)}'
+
+
+def test_only_the_high_lift_robot_reaches_the_upper_rack_decks():
+    for robot_type in sorted(OVERLAYS):
+        reach = reachable_destinations(robot_type) & UPPER_DECKS
+        assert reach == (UPPER_DECKS if robot_type == 'high_lift' else set()), robot_type
 
 
 @pytest.mark.parametrize('robot_type', sorted(OVERLAYS))

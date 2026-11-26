@@ -23,6 +23,7 @@ spec = importlib.util.spec_from_file_location('gen', PKG / 'scripts' / 'generate
 gen = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gen)
 MISSION = load_mission(gen.DEFAULT_MISSION)
+MISSIONS = [load_mission(p) for p in gen.ALL_MISSIONS]
 
 
 @pytest.fixture(scope='module')
@@ -44,12 +45,24 @@ def test_committed_models_are_up_to_date(regenerated):
 
 
 def test_every_mission_box_has_a_model_with_its_payload(regenerated):
+    """The boxes of the default mission and of all variants (for example the racks mission)."""
     _, written = regenerated
-    for box in MISSION.boxes:
-        name = gen.model_name(box.box_id)
-        assert written.get(name) == box.payload
-        texture = cv2.imread(str(MODELS / name / 'materials' / 'textures' / f'{name}.png'), 0)
-        assert cv2.QRCodeDetector().detectAndDecode(texture)[0] == box.payload
+    assert len(MISSIONS) >= 2, 'the variant missions (warehouse_mission_*.yaml) are not found'
+    for mission in MISSIONS:
+        for box in mission.boxes:
+            name = gen.model_name(box.box_id)
+            assert written.get(name) == box.payload
+            texture = cv2.imread(str(MODELS / name / 'materials' / 'textures' / f'{name}.png'), 0)
+            assert cv2.QRCodeDetector().detectAndDecode(texture)[0] == box.payload
+
+
+def test_variant_missions_use_new_box_ids():
+    """A QR payload contains the destination: a box id in two missions would need two models."""
+    seen = {}
+    for path, mission in zip(gen.ALL_MISSIONS, MISSIONS):
+        for box in mission.boxes:
+            assert seen.setdefault(box.box_id, box.payload) == box.payload, \
+                f'{box.box_id} has different payloads in the missions ({path.name})'
 
 
 def test_texture_file_names_are_unique():
@@ -59,7 +72,7 @@ def test_texture_file_names_are_unique():
 
 def test_decoys_are_not_valid_mission_payloads(regenerated):
     _, written = regenerated
-    mission_models = {gen.model_name(b.box_id) for b in MISSION.boxes}
+    mission_models = {gen.model_name(b.box_id) for m in MISSIONS for b in m.boxes}
     for name, payload in written.items():
         if name not in mission_models:
             assert not MISSION.validate_payload(payload).valid, f'decoy {name} is valid'

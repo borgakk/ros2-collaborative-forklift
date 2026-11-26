@@ -79,6 +79,7 @@ class FakeRobot:
         s.mission_running = self.mission_state not in (
             'IDLE', 'MISSION_COMPLETE', 'MISSION_FAILED')
         s.nav_active = self.nav_active
+        s.nav_ready, s.systems_ready = True, True    # the coordinator needs both for a robot
         s.path_ahead = [Point(x=float(px), y=float(py)) for px, py in self.path[:24]]
         self.pub.publish(s)
 

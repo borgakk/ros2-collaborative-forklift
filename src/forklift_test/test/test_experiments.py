@@ -97,3 +97,46 @@ def test_summarize_handles_no_data():
     s = summarize([], [])
     assert s['success_rate'] == 0.0 and s['mission_time_s'] is None
     assert 'no data' in '\n'.join(format_summary(s))
+
+
+# ------------------------------------------------------------------------------ robot tracker
+
+def test_the_tracker_counts_distance_only_while_the_robot_moves():
+    from forklift_test.experiments import RobotTracker
+    tr = RobotTracker()
+    # 2 s standing with position jitter, then 4 s at 0.5 m/s, then 3 s at a task stop
+    for t, x, speed in [(0.0, 0.00, 0.0), (1.0, 0.02, 0.0), (2.0, 0.00, 0.0), (3.0, 0.5, 0.5),
+                        (4.0, 1.0, 0.5), (5.0, 1.5, 0.5), (6.0, 2.0, 0.5), (7.0, 2.01, 0.0),
+                        (8.0, 2.0, 0.0), (9.0, 2.02, 0.0)]:
+        tr.add('forklift_1', t, x, 0.0, speed, 'PICKING')
+    s = tr.stats['forklift_1']
+    # the segment that starts at speed 0.5 counts as moving (its distance is added)
+    assert s['moving_s'] == 4.0 and s['distance_m'] == pytest.approx(1.51, abs=0.001)
+    assert s['stopped_s'] == 5.0 and s['idle_s'] == 0.0
+
+
+def test_the_tracker_counts_idle_time_gaps_and_jumps():
+    from forklift_test.experiments import RobotTracker
+    tr = RobotTracker()
+    tr.add('forklift_2', 0.0, 5.0, 0.0, 0.0, 'IDLE')
+    tr.add('forklift_2', 2.0, 5.0, 0.0, 0.0, 'IDLE')            # 2 s idle
+    tr.add('forklift_2', 20.0, 5.0, 0.0, 0.5, 'NAVIGATING_TO_PICKUP')   # gap: not counted
+    tr.add('forklift_2', 21.0, 5.4, 0.0, 0.5, 'NAVIGATING_TO_PICKUP')   # 0.4 m moving
+    tr.add('forklift_2', 22.0, 9.0, 0.0, 0.5, 'NAVIGATING_TO_PICKUP')   # a jump of 3.6 m
+    s = tr.stats['forklift_2']
+    assert s['idle_s'] == 2.0 and s['moving_s'] == 2.0
+    assert s['distance_m'] == pytest.approx(0.4)
+    rows = tr.rows(3, 'racks')
+    assert rows == [{'run': 3, 'mission': 'racks', 'robot': 'forklift_2', 'distance_m': 0.4,
+                     'moving_s': 2.0, 'stopped_s': 0.0, 'idle_s': 2.0}]
+
+
+def test_summarize_has_the_statistics_of_each_robot():
+    robots = [{'run': 1, 'robot': 'forklift_1', 'distance_m': 40.0, 'moving_s': 90.0,
+               'stopped_s': 30.0, 'idle_s': 5.0},
+              {'run': 2, 'robot': 'forklift_1', 'distance_m': 44.0, 'moving_s': 94.0,
+               'stopped_s': 28.0, 'idle_s': 7.0}]
+    s = summarize([], [], robots)
+    assert s['robots']['forklift_1']['distance_m']['mean'] == 42.0
+    text = '\n'.join(format_summary(s))
+    assert 'forklift_1 distance per run' in text and 'idle (no task)' in text

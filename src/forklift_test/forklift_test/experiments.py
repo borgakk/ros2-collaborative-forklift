@@ -15,9 +15,55 @@ import statistics
 
 RUN_FIELDS = ['run', 'mission', 'final_state', 'duration_s', 'delivered', 'tasks', 'conflicts',
               'wall_s', 'failure']
+ROBOT_FIELDS = ['run', 'mission', 'robot', 'distance_m', 'moving_s', 'stopped_s', 'idle_s']
 TASK_FIELDS = ['run', 'mission', 'task', 'box', 'robot', 'state', 'assigned_s', 'picked_s',
                'delivered_s', 'duration_s', 'attempts', 'truth_error_cm', 'truth_yaw_deg',
                'truth_z_m']
+
+
+class RobotTracker:
+    """
+    Distance, moving time, stopped time and idle time of each robot from its status messages.
+
+    `add` takes the time (s), the position (map frame, AMCL), the speed (EKF) and the state of the
+    heartbeat of a robot. A segment between two messages counts as:
+      idle     the robot has no task (state IDLE),
+      moving   the speed is above `MOVING` (the distance of the positions is added),
+      stopped  it has a task and stands (handling a load, waiting for a different robot).
+    The distance is added only while the robot moves: the position of a robot that stands jitters.
+    Gaps longer than `MAX_GAP` s (a lost heartbeat) and jumps longer than `MAX_JUMP` m (a
+    correction of the localization) are not counted.
+    """
+
+    MOVING = 0.05
+    MAX_GAP = 5.0
+    MAX_JUMP = 1.5
+
+    def __init__(self):
+        self.last = {}
+        self.stats = {}
+
+    def add(self, robot, t, x, y, speed, state):
+        s = self.stats.setdefault(robot, {'distance_m': 0.0, 'moving_s': 0.0, 'stopped_s': 0.0,
+                                          'idle_s': 0.0})
+        last = self.last.get(robot)
+        if last is not None and 0.0 < t - last[0] <= self.MAX_GAP:
+            dt = t - last[0]
+            if last[4] == 'IDLE':
+                s['idle_s'] += dt
+            elif last[3] > self.MOVING:
+                s['moving_s'] += dt
+                jump = math.hypot(x - last[1], y - last[2])
+                if jump <= self.MAX_JUMP:
+                    s['distance_m'] += jump
+            else:
+                s['stopped_s'] += dt
+        self.last[robot] = (t, x, y, speed, state)
+
+    def rows(self, run, mission):
+        return [{'run': run, 'mission': mission, 'robot': robot,
+                 **{k: round(v, 1) for k, v in s.items()}}
+                for robot, s in sorted(self.stats.items())]
 
 
 def load_record(path):
@@ -104,7 +150,7 @@ def _stats(values):
             'std': statistics.pstdev(values) if len(values) > 1 else 0.0}
 
 
-def summarize(runs, tasks):
+def summarize(runs, tasks, robots=()):
     """
     Return the statistics of the rows (dictionaries as run_row and task_rows give them).
 
@@ -128,6 +174,9 @@ def summarize(runs, tasks):
         'placement_error_cm': _stats([t['truth_error_cm'] for t in tasks]),
         'placement_yaw_deg': _stats([abs(t['truth_yaw_deg']) for t in tasks
                                      if t['truth_yaw_deg'] is not None]),
+        'robots': {name: {key: _stats([r[key] for r in robots if r['robot'] == name])
+                          for key in ('distance_m', 'moving_s', 'stopped_s', 'idle_s')}
+                   for name in sorted({r['robot'] for r in robots})},
     }
 
 
@@ -147,6 +196,11 @@ def format_summary(s):
            line('task time (assigned -> delivered)', s['task_time_s'], 's')]
     for robot, st in s['task_time_by_robot_s'].items():
         out.append(line(f'  task time {robot}', st, 's'))
+    for name, st in s.get('robots', {}).items():
+        out.append(line(f'  {name} distance per run', st['distance_m'], 'm'))
+        out.append(line(f'  {name} moving time', st['moving_s'], 's'))
+        out.append(line(f'  {name} stopped with a task', st['stopped_s'], 's'))
+        out.append(line(f'  {name} idle (no task)', st['idle_s'], 's'))
     out.append(line('placement error (ground truth)', s['placement_error_cm'], 'cm'))
     out.append(line('placement yaw error (ground truth)', s['placement_yaw_deg'], 'deg'))
     return out

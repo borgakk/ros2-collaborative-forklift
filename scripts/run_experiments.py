@@ -11,8 +11,9 @@ Then, for example:
 Each run: it stops a simulation that runs, starts `multi_sim.launch.py mission:=<mission>
 start_mission:=true` (headless), waits for the record of the fleet coordinator
 (~/.ros/forklift_missions/fleet_*.json), reads the ground truth of the loads (Gazebo, for the
-evaluation only), stops the simulation, and appends one row to runs.csv and the rows of the tasks
-to tasks.csv. The files are written after each run: a stopped experiment keeps its results.
+evaluation only), stops the simulation, and appends one row to runs.csv, the rows of the tasks
+to tasks.csv and the rows of the robots (distance, moving, stopped and idle time) to
+robots.csv. The files are written after each run: a stopped experiment keeps its results.
 The statistics: scripts/summarize_experiments.py <out directory>.
 """
 
@@ -26,7 +27,8 @@ import subprocess
 import sys
 import time
 
-from forklift_test.experiments import RUN_FIELDS, run_row, task_rows, TASK_FIELDS
+from forklift_test.experiments import (ROBOT_FIELDS, RobotTracker, RUN_FIELDS, run_row,
+                                       task_rows, TASK_FIELDS)
 from forklift_task_manager.mission_config import default_mission_path, load_mission
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -48,30 +50,45 @@ def stop_simulation():
     time.sleep(3.0)
 
 
-def read_truth(boxes, timeout=15.0):
-    """Return box id -> (x, y, z, yaw) from the ground truth topics of Gazebo (evaluation only)."""
-    import math
-    import rclpy
-    from geometry_msgs.msg import PoseStamped
-    rclpy.init()
-    node = rclpy.create_node('experiment_truth')
-    got = {}
+class StatusListener:
+    """Collect the heartbeats of the robots (position, speed, state) of a run."""
 
-    def callback(box):
-        def f(msg):
-            p, q = msg.pose.position, msg.pose.orientation
-            yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
-            got[box] = (p.x, p.y, p.z, yaw)
-        return f
-    for box in boxes:
-        node.create_subscription(PoseStamped, f'/ground_truth/loads/load_{box.lower()}',
-                                 callback(box), 10)
-    end = time.time() + timeout
-    while len(got) < len(boxes) and time.time() < end:
-        rclpy.spin_once(node, timeout_sec=0.2)
-    node.destroy_node()
-    rclpy.shutdown()
-    return got
+    def __init__(self, robots, boxes):
+        import math
+        import rclpy
+        from forklift_interfaces.msg import RobotStatus
+        from geometry_msgs.msg import PoseStamped
+        rclpy.init()
+        self.rclpy = rclpy
+        self.node = rclpy.create_node('experiment_tracker')
+        self.tracker = RobotTracker()
+        self.truth = {}                 # box id -> (x, y, z, yaw) from Gazebo (evaluation only)
+        for robot in robots:
+            self.node.create_subscription(RobotStatus, f'/{robot}/fleet/robot_status',
+                                          self.on_status, 10)
+
+        def truth_callback(box):
+            def f(msg):
+                p, q = msg.pose.position, msg.pose.orientation
+                yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
+                self.truth[box] = (p.x, p.y, p.z, yaw)
+            return f
+        for box in boxes:
+            self.node.create_subscription(
+                PoseStamped, f'/ground_truth/loads/load_{box.lower()}', truth_callback(box), 10)
+
+    def on_status(self, msg):
+        t = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+        self.tracker.add(msg.robot_id, t, msg.x, msg.y, float(msg.speed), msg.state)
+
+    def spin(self, seconds):
+        end = time.time() + seconds
+        while time.time() < end:
+            self.rclpy.spin_once(self.node, timeout_sec=0.1)
+
+    def close(self):
+        self.node.destroy_node()
+        self.rclpy.shutdown()
 
 
 def append_rows(path, fields, rows):
@@ -95,6 +112,7 @@ def one_run(index, args, mission, out):
     with open(log, 'w', encoding='utf-8') as f:
         proc = subprocess.Popen(cmd, stdout=f, stderr=subprocess.STDOUT, start_new_session=True)
     record_path = None
+    listener = StatusListener(args.robots, [b.box_id for b in mission.boxes])
     try:
         while time.time() - started < args.timeout:
             new = sorted(set(glob.glob(os.path.join(RECORD_DIR, 'fleet_*.json'))) - before)
@@ -104,7 +122,7 @@ def one_run(index, args, mission, out):
             if proc.poll() is not None:
                 print(f'  run {index}: the launch ended (see {log})')
                 break
-            time.sleep(2.0)
+            listener.spin(2.0)
         wall = time.time() - started
         if record_path is None:
             row = {'run': index, 'mission': args.mission, 'final_state': 'TIMEOUT',
@@ -112,13 +130,11 @@ def one_run(index, args, mission, out):
                    'conflicts': None, 'wall_s': round(wall, 1), 'failure': 'no record in time'}
             append_rows(out / 'runs.csv', RUN_FIELDS, [row])
             return row
-        time.sleep(2.0)
+        listener.spin(2.0)
         record = load_record(record_path)
-        truth = {}
-        try:
-            truth = read_truth([b.box_id for b in mission.boxes])
-        except Exception as e:                      # the truth is optional
-            print(f'  run {index}: no ground truth ({e})')
+        truth = dict(listener.truth)
+        if len(truth) < len(mission.boxes):
+            print(f'  run {index}: ground truth of {len(truth)} of {len(mission.boxes)} boxes')
         destinations = {b.box_id: (mission.destinations[b.destination].pose.x,
                                    mission.destinations[b.destination].pose.y,
                                    mission.destinations[b.destination].pose.yaw)
@@ -127,8 +143,10 @@ def one_run(index, args, mission, out):
         append_rows(out / 'runs.csv', RUN_FIELDS, [row])
         append_rows(out / 'tasks.csv', TASK_FIELDS,
                     task_rows(record, index, args.mission, truth, destinations))
+        append_rows(out / 'robots.csv', ROBOT_FIELDS, listener.tracker.rows(index, args.mission))
         return row
     finally:
+        listener.close()
         stop_simulation()
         try:
             proc.wait(timeout=20)
@@ -146,13 +164,16 @@ def main():
     parser.add_argument('--out', default='',
                         help='output directory (default ~/.ros/forklift_experiments/<time>)')
     parser.add_argument('--gui', action='store_true', help='show the Gazebo window')
+    parser.add_argument('--robots', nargs='+', default=['forklift_1', 'forklift_2'],
+                        help='robot ids for the distance and idle time')
     args = parser.parse_args()
     mission = load_mission(mission_file(args.mission))
     out = pathlib.Path(os.path.expanduser(args.out) if args.out else os.path.join(
         os.path.expanduser('~/.ros/forklift_experiments'),
         datetime.datetime.now().strftime('%Y%m%d_%H%M%S') + f'_{args.mission}'))
     out.mkdir(parents=True, exist_ok=True)
-    print(f'mission {args.mission}: {len(mission.boxes)} boxes, {args.runs} runs, results in {out}')
+    print(f'mission {args.mission}: {len(mission.boxes)} boxes, {args.runs} runs, '
+          f'results in {out}')
     for i in range(1, args.runs + 1):
         row = one_run(i, args, mission, out)
         print(f'  run {i}: {row["final_state"]}, delivered {row["delivered"]}/{row["tasks"]}, '

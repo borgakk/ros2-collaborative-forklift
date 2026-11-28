@@ -35,6 +35,10 @@ are written after each run: if you stop the script, the results of the finished 
 * `tasks.csv`: one row for each box and run: robot, `assigned_s`, `picked_s`, `delivered_s`,
   `duration_s`, `attempts`, and the **ground truth error** of the delivered box against its
   destination (`truth_error_cm`, `truth_yaw_deg`, `truth_z_m`).
+* `robots.csv`: one row for each robot and run: `distance_m` (path length while the robot moves),
+  `moving_s`, `stopped_s` (it has a task and stands: handling a load, waiting for a different
+  robot) and `idle_s` (no task). The runner reads the heartbeats of the robots
+  (`fleet/robot_status`, 2 Hz) during the run (`RobotTracker` in `experiments.py`).
 * `summary.txt` and `summary.png`: the statistics and two plots (the mission time of each run,
   green if all boxes were delivered; the placement error of each box).
 
@@ -50,8 +54,11 @@ With several directories, the rows are joined (two sessions of one mission, for 
 * The times are in the ROS time of the simulation (the real time of one run is `wall_s`).
 * The ground truth is for the evaluation only: no robot uses it (the load positions that the
   robots use come from the camera and the LiDAR).
-* **No distance or idle time yet:** the coordinator record has the task transitions and the number
-  of conflicts, not the path length of the robots. That needs a logger on the robot poses.
+* **Distance and times of the robots** come from the heartbeats (the speed of the EKF and the AMCL
+  position, 2 Hz): the distance is added only while the robot moves (above 0.05 m/s), because the
+  position of a robot that stands jitters. Gaps of more than 5 s (a lost heartbeat) and jumps
+  of more than 1.5 m (a correction of the localization) are not counted. The values are about
+  right (a few percent), not a measurement of the wheels.
 
 ## Where the code is
 

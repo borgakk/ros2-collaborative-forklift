@@ -20,6 +20,7 @@ from forklift_test.experiments import format_summary, summarize
 NUMBER = ('duration_s', 'assigned_s', 'picked_s', 'delivered_s', 'truth_error_cm',
           'truth_yaw_deg', 'truth_z_m', 'wall_s')
 INTEGER = ('run', 'delivered', 'tasks', 'conflicts', 'attempts')
+NUMBER_ROBOT = ('distance_m', 'moving_s', 'stopped_s', 'idle_s')
 
 
 def read_rows(path):
@@ -28,7 +29,7 @@ def read_rows(path):
         return rows
     with open(path, newline='', encoding='utf-8') as f:
         for row in csv.DictReader(f):
-            for k in NUMBER:
+            for k in NUMBER + NUMBER_ROBOT:
                 if k in row:
                     row[k] = float(row[k]) if row[k] not in ('', 'None') else None
             for k in INTEGER:
@@ -55,9 +56,13 @@ def plot(runs, tasks, path):
     a.set_title('Mission time (red: not all boxes delivered)')
     errors = [(t['box'], t['truth_error_cm']) for t in tasks if t['truth_error_cm'] is not None]
     boxes = sorted({box for box, _ in errors})
-    b.boxplot([[e for box, e in errors if box == name] for name in boxes], labels=boxes)
-    b.set_ylabel('placement error (cm, ground truth)')
-    b.set_title('Placement error of each box')
+    if boxes:
+        b.boxplot([[e for box, e in errors if box == name] for name in boxes], labels=boxes)
+        b.set_ylabel('placement error (cm, ground truth)')
+        b.set_title('Placement error of each box')
+    else:
+        b.text(0.5, 0.5, 'no ground truth data', ha='center', va='center')
+        b.set_axis_off()
     fig.tight_layout()
     fig.savefig(path, dpi=130)
     print(f'plot: {path}')
@@ -68,12 +73,13 @@ def main():
         print(__doc__)
         sys.exit(1)
     dirs = [pathlib.Path(os.path.expanduser(a)) for a in sys.argv[1:]]
-    runs, tasks = [], []
+    runs, tasks, robots = [], [], []
     for d in dirs:
         runs += read_rows(d / 'runs.csv')
         tasks += read_rows(d / 'tasks.csv')
+        robots += read_rows(d / 'robots.csv')
     text = '\n'.join(['Experiments: ' + ', '.join(str(d) for d in dirs)] +
-                     format_summary(summarize(runs, tasks)))
+                     format_summary(summarize(runs, tasks, robots)))
     print(text)
     (dirs[0] / 'summary.txt').write_text(text + '\n', encoding='utf-8')
     if runs:

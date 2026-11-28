@@ -186,7 +186,7 @@ Names and the exact split can change. Less experienced members must get real pro
 - [ ] Cost-based scheduler (travel time, availability)
 - [ ] Handover decision: direct delivery vs handover at a transfer station
 - [ ] Handover sequence: place, release, pick up, verify
-- [~] Metrics: completion time, success rate, conflicts and the placement error (ground truth) are done: [docs/experiments.md](experiments.md). Idle time and distance need a logger on the robot poses
+- [x] Metrics: completion time, success rate, conflicts, the placement error (ground truth), the distance and the moving, stopped and idle time of each robot: [docs/experiments.md](experiments.md)
 - [ ] Compare scheduling strategies
 
 ### Phase 5: Cooperative transport (Members 1 and 2)

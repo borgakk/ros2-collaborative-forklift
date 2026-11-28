@@ -37,11 +37,13 @@ def gazebo(args, condition):
         on_exit=Shutdown(reason='Gazebo exited'), condition=condition)
 
 
-def _spawn(name, sdf_file, x, y, yaw):
+def _spawn(name, sdf_file, x, y, yaw, deck=0.0):
+    """Spawn a model 2 mm above the floor, or above a deck (a load that starts on a rack)."""
     return Node(
         package='ros_gz_sim', executable='create', output='screen', name=f'spawn_{name}',
         arguments=['-world', 'warehouse', '-name', name, '-file', sdf_file,
-                   '-x', str(x), '-y', str(y), '-z', '0.002', '-Y', str(yaw)])
+                   '-x', str(x), '-y', str(y), '-z', str(round(deck + 0.002, 4)),
+                   '-Y', str(yaw)])
 
 
 def _model_file(models_dir, model, expected_payload):
@@ -70,7 +72,8 @@ def spawn_loads(context):
             model = f'qr_load_{box.box_id.lower()}'
             actions.append(_spawn(f'load_{box.box_id.lower()}',
                                   _model_file(models_dir, model, box.payload),
-                                  pose.x, pose.y, pose.yaw))
+                                  pose.x, pose.y, pose.yaw,
+                                  mission.box_pickup_surface_height(box.box_id)))
         # Ground truth of each load, for evaluation only (the
         # tests make sure that no load is teleported).
         names = [f'load_{b.box_id.lower()}' for b in mission.boxes]

@@ -297,3 +297,35 @@ def test_choose_detection_ignores_an_invalid_code_of_the_expected_box():
     from forklift_control.load_handling_logic import choose_detection
     bad, other = _Det('BOX_D', valid=False), _Det('BOX_F')
     assert choose_detection([(bad, 0.0), (other, 0.1)], 'BOX_D')[0] is bad   # nearest, not a match
+
+
+# ----------------------------------------------------------------- pickup from a deck
+
+HANDLER = {'fork_min_height': 0.05, 'fork_thickness': 0.04, 'insert_fork_top': 0.07,
+           'transport_clearance': 0.18, 'place_clearance': 0.05, 'release_gap': 0.05}
+
+
+def _load():
+    from forklift_task_manager.mission_config import default_mission_path, load_mission
+    return load_mission(default_mission_path()).load
+
+
+def test_the_floor_pickup_heights_are_unchanged():
+    from forklift_control.load_handling_logic import fork_heights, pickup_heights
+    old = fork_heights(_load(), 0.25, **HANDLER)
+    new = pickup_heights(_load(), 0.0, **HANDLER)
+    assert new.insert == pytest.approx(old.insert)
+    assert new.lift == pytest.approx(old.transport) == pytest.approx(new.transport)
+
+
+@pytest.mark.parametrize('deck', [0.30, 1.30])
+def test_a_deck_pickup_goes_in_at_the_deck_height_and_lifts_the_pallet_off_it(deck):
+    from forklift_control.load_handling_logic import pickup_heights
+    floor = pickup_heights(_load(), 0.0, **HANDLER)
+    h = pickup_heights(_load(), deck, **HANDLER)
+    pocket = _load().pocket_height
+    assert h.insert == pytest.approx(deck + floor.insert)               # same pocket clearance
+    # fork top = q + 0.05: the pallet bottom is place_clearance above the deck
+    assert h.lift + HANDLER['fork_min_height'] - pocket == pytest.approx(deck + 0.05)
+    assert h.lift == pytest.approx(deck + 0.12)                    # the lift_margin of fleet.yaml
+    assert h.transport == pytest.approx(floor.transport) and h.transport < h.lift

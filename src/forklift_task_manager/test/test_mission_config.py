@@ -204,3 +204,49 @@ def test_the_environment_variable_selects_the_mission_file(monkeypatch):
     assert default_mission_path() == str(RACKS_FILE)
     monkeypatch.delenv('FORKLIFT_MISSION_FILE')
     assert default_mission_path().endswith('warehouse_mission.yaml')
+
+
+# ---------------------------------------------------------------- pickups on a deck (racks)
+
+PICK_FILE = MISSION_FILE.parent / 'warehouse_mission_racks_pick.yaml'
+
+
+def test_floor_pickups_have_no_surface_and_rack_pickups_have_the_deck_height(mission):
+    assert mission.pickup_surface_height('PICK_01') == 0.0
+    assert mission.box_pickup_surface_height('BOX_A') == 0.0
+    assert mission.pickup_surface_height('PICK_RACK_W_LOW') == 0.30
+    assert mission.pickup_surface_height('PICK_RACK_W_HIGH') == 1.30
+    assert set(mission.pickup_surfaces) == {
+        'PICK_RACK_W_LOW', 'PICK_RACK_W_HIGH', 'PICK_RACK_E_LOW', 'PICK_RACK_E_HIGH'}
+
+
+def test_a_rack_pickup_has_the_pose_and_the_deck_of_the_rack_destination(mission):
+    """The same slot is a pickup and a destination: the pose and the deck must agree."""
+    for side in ('W', 'E'):
+        for level in ('LOW', 'HIGH'):
+            pick, dest = (mission.pickups[f'PICK_RACK_{side}_{level}'],
+                          mission.destinations[f'RACK_{side}_{level}'])
+            assert (pick.x, pick.y, pick.yaw) == (dest.pose.x, dest.pose.y, dest.pose.yaw)
+            assert mission.pickup_surfaces[f'PICK_RACK_{side}_{level}'].surface_height == \
+                dest.surface_height
+            assert mission.pickup_surfaces[f'PICK_RACK_{side}_{level}'].face_offset == \
+                dest.face_offset
+
+
+def test_the_racks_pick_mission_starts_boxes_on_both_decks_and_the_floor():
+    m = load_mission(PICK_FILE)
+    assert [(b.box_id, m.box_pickup_surface_height(b.box_id)) for b in m.boxes] == [
+        ('BOX_G', 1.30), ('BOX_H', 0.30), ('BOX_I', 0.0)]
+    assert [b.payload for b in m.boxes] == [
+        'BOX_G:SHELF_01', 'BOX_H:SHELF_03', 'BOX_I:SHELF_02']
+
+
+def test_pickup_surface_options_are_validated():
+    def pick(**kw):
+        return lambda d: d['pickups'].update(PICK_X={'x': 0.0, 'y': 0.0, 'yaw': 0.0, **kw})
+    assert 'PICK_X' not in parse_mission(mutated(pick(surface_height=0.0))).pickup_surfaces
+    assert parse_mission(mutated(pick(surface_height=0.5))).pickup_surface_height('PICK_X') == 0.5
+    with pytest.raises(MissionConfigError, match='surface_height'):
+        parse_mission(mutated(pick(surface_height=-0.1)))
+    with pytest.raises(MissionConfigError, match='face_offset needs'):
+        parse_mission(mutated(pick(face_offset=0.5)))

@@ -218,3 +218,22 @@ def test_the_racks_keep_a_free_gap_to_the_shelves():
         x, _, _, sx, _, _ = boxes[f'rack_{side}_lower']
         for shelf in ('SHELF_01', 'SHELF_03'):
             assert abs(x - mission.destinations[shelf].pose.x) - sx / 2 - 0.6 >= 0.3
+
+
+@pytest.mark.parametrize('side, level, deck', [('w', 'lower', 'PICK_RACK_W_LOW'),
+                                               ('w', 'upper', 'PICK_RACK_W_HIGH'),
+                                               ('e', 'lower', 'PICK_RACK_E_LOW'),
+                                               ('e', 'upper', 'PICK_RACK_E_HIGH')])
+def test_rack_pickup_places_stand_on_the_decks(side, level, deck):
+    from forklift_task_manager.mission_config import default_mission_path, load_mission
+    mission = load_mission(default_mission_path())
+    x, y, z, sx, sy, sz = rack_boxes()[f'rack_{side}_{level}']
+    surface = mission.pickup_surfaces[deck]
+    assert z + sz / 2 == pytest.approx(surface.surface_height)
+    assert y - sy / 2 == pytest.approx(mission.pickups[deck].y - surface.face_offset)
+    assert abs(x - mission.pickups[deck].x) < 1e-9
+
+
+def test_loads_that_start_on_a_deck_are_spawned_above_it():
+    source = (PKG / 'launch' / 'gazebo.launch.py').read_text()
+    assert 'box_pickup_surface_height' in source and 'deck + 0.002' in source

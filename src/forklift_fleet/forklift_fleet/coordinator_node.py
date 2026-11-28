@@ -450,8 +450,10 @@ class Coordinator(Node):
             tasks = [TaskView(t.task_id, self._place_xy(t.pickup_id),
                               self._place_xy(t.destination_id), t.reserved_for,
                               mass_kg=self.mission_cfg.load.mass,
-                              lift_height=self.mission_cfg.destinations[
-                                  t.destination_id].surface_height + self.lift_margin)
+                              lift_height=max(
+                                  self.mission_cfg.destinations[t.destination_id].surface_height,
+                                  self.mission_cfg.pickup_surface_height(t.pickup_id))
+                              + self.lift_margin)
                      for t in unassigned]
             # A task that no robot of the fleet can do (mass or lift height): do not plan it.
             all_views = [RobotView(rid, 0.0, 0.0, **c) for rid, c in self.caps.items()]

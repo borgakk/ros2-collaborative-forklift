@@ -235,6 +235,33 @@ def fork_heights(load, surface_height, fork_min_height, fork_thickness, insert_f
         release=release_top - fork_min_height)
 
 
+@dataclass
+class PickupHeights:
+    """Lift joint positions for a pickup (q = fork top height - fork_min_height)."""
+
+    insert: float       # forks go into the pockets, the camera looks at the load
+    lift: float         # the load is lifted off the surface (and carried out of the platform)
+    transport: float    # the load is carried at this height (after it left the platform)
+
+
+def pickup_heights(load, surface_height, fork_min_height, fork_thickness, insert_fork_top,
+                   transport_clearance, place_clearance, release_gap):
+    """
+    Return the lift positions for a pickup from the floor or from a deck.
+
+    Floor (surface_height 0): the pallet is lifted to the transport height at once.
+    Deck: the forks go in at the deck height, the pallet is lifted 0.05 m off the deck
+    (place_clearance), the robot moves out, then the forks go down to the transport height.
+    """
+    args = (fork_min_height, fork_thickness, insert_fork_top, transport_clearance,
+            place_clearance, release_gap)
+    floor = fork_heights(load, 0.0, *args)
+    if surface_height <= 0.0:
+        return PickupHeights(floor.insert, floor.transport, floor.transport)
+    raised = fork_heights(load, surface_height, *args)
+    return PickupHeights(surface_height + floor.insert, raised.place_raised, floor.transport)
+
+
 def choose_detection(candidates, expected_box_id=None):
     """
     Return the (detection, lateral) pair of the load that the robot must handle.

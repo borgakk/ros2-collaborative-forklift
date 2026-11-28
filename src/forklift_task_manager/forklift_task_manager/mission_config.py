@@ -7,7 +7,7 @@ perception node, the Gazebo scenario spawner and the task manager). Thus, there 
 one definition of a valid box, place or QR payload.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import math
 import re
 
@@ -52,6 +52,14 @@ class Box:
     @property
     def payload(self):
         return f'{self.box_id}{PAYLOAD_SEPARATOR}{self.destination}'
+
+
+@dataclass(frozen=True)
+class PickupSurface:
+    """A pickup place on a platform above the floor (a rack deck); the floor has none."""
+
+    surface_height: float   # height of the deck (the pallet bottom rests on it)
+    face_offset: float      # from the load pose to the front face of the platform along +x
 
 
 @dataclass(frozen=True)
@@ -113,6 +121,15 @@ class MissionConfig:
     pickups: dict
     destinations: dict
     boxes: tuple          # mission sequence
+    pickup_surfaces: dict = field(default_factory=dict)   # place id -> PickupSurface (not floor)
+
+    def pickup_surface_height(self, place_id):
+        """Height of the deck of a pickup place (0.0 = the load stands on the floor)."""
+        s = self.pickup_surfaces.get(place_id)
+        return s.surface_height if s is not None else 0.0
+
+    def box_pickup_surface_height(self, box_id):
+        return self.pickup_surface_height(self.box(box_id).pickup)
 
     def box(self, box_id):
         for b in self.boxes:
@@ -240,8 +257,19 @@ def parse_mission(data):
                        'approach.fork_tip_offset', positive=True)
 
     home = _pose(_require(data, 'home', 'mission'), 'home')
-    pickups = {_id(k, 'pickups'): _pose(v, f'pickups.{k}')
-               for k, v in _require(data, 'pickups', 'mission').items()}
+    pickups, pickup_surfaces = {}, {}
+    for k, v in _require(data, 'pickups', 'mission').items():
+        pickups[_id(k, 'pickups')] = _pose(v, f'pickups.{k}')
+        if 'surface_height' in v:
+            height = _number(v['surface_height'], f'pickups.{k}.surface_height')
+            if height < 0:
+                raise MissionConfigError(f'pickups.{k}.surface_height: must be >= 0')
+            if height > 0:
+                pickup_surfaces[k] = PickupSurface(
+                    height, _number(v.get('face_offset', 0.5), f'pickups.{k}.face_offset',
+                                    positive=True))
+        elif 'face_offset' in v:
+            raise MissionConfigError(f'pickups.{k}: face_offset needs a surface_height')
     destinations = {}
     for k, v in _require(data, 'destinations', 'mission').items():
         verify = v.get('camera_verify', True)
@@ -283,7 +311,7 @@ def parse_mission(data):
         boxes.append(b)
 
     return MissionConfig(edge, max_len, load, staging_gap, fork_tip, home, pickups,
-                         destinations, tuple(boxes))
+                         destinations, tuple(boxes), pickup_surfaces)
 
 
 def _read_yaml(path):

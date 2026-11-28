@@ -93,3 +93,25 @@ def test_in_the_racks_mission_the_high_lift_robot_takes_the_upper_deck_box():
     assignment, _, _ = plan(robots, tasks)
     high = max(FLEET['robots'], key=lambda r: FLEET[f'max_lift_height.{r}'])
     assert 'BOX_D' in {t.task_id for t in assignment[high]}
+
+
+def test_the_racks_pick_mission_needs_the_high_lift_robot_for_the_upper_deck_pickup():
+    """The lift height of a task includes the deck of its pickup, not only its destination."""
+    from forklift_fleet.allocator import plan, TaskView
+    from forklift_task_manager.mission_config import load_mission
+    mission = load_mission(PKG.parent / 'forklift_task_manager' / 'config' /
+                           'warehouse_mission_racks_pick.yaml')
+    robots = [RobotView(r, 0.0, 0.0, speed=FLEET[f'speed.{r}'],
+                        handling_time=FLEET[f'handling_time.{r}'],
+                        max_load_kg=FLEET[f'max_load_kg.{r}'],
+                        max_lift=FLEET[f'max_lift_height.{r}']) for r in FLEET['robots']]
+    tasks = [TaskView(b.box_id, (0, 0), (0, 0), mass_kg=mission.load.mass,
+                      lift_height=max(mission.destinations[b.destination].surface_height,
+                                      mission.pickup_surface_height(b.pickup))
+                      + FLEET['lift_margin']) for b in mission.boxes]
+    assert unassignable(robots, tasks) == []
+    high = max(FLEET['robots'], key=lambda r: FLEET[f'max_lift_height.{r}'])
+    low = min(FLEET['robots'], key=lambda r: FLEET[f'max_lift_height.{r}'])
+    assert not any(r.max_lift >= tasks[0].lift_height for r in robots if r.robot_id == low)
+    assignment, _, _ = plan(robots, tasks)
+    assert 'BOX_G' in {t.task_id for t in assignment[high]}

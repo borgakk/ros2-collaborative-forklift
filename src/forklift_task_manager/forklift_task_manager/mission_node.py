@@ -430,7 +430,7 @@ class MissionManager(Node):
         self.prepare_pub.publish(String(data=command))
 
     async def do_nav_pickup(self, state, goal_handle):
-        self.prepare_forks('pickup')
+        self.prepare_forks(f'pickup:{self.mission.box(self.fsm.current_box).pickup}')
         return await self.navigate(self.mission.pickup_staging(self.fsm.current_box),
                                    state, goal_handle)
 

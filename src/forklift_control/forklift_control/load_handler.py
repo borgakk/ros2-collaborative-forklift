@@ -21,9 +21,9 @@ import signal
 
 from forklift_control.load_handling_logic import (approach_command, ApproachGains,
                                                   choose_detection, docking_pose, fork_heights,
-                                                  holonomic_command,
-                                                  is_aligned, line_errors, load_pose_from_qr,
-                                                  load_supported, nominal_load_in_base,
+                                                  holonomic_command, is_aligned, line_errors,
+                                                  load_pose_from_qr, load_supported,
+                                                  nominal_load_in_base, pickup_heights,
                                                   placement_poses, plausible_load_in_base,
                                                   Pose2D, RobustTarget, strafe_command,
                                                   turn_command)
@@ -303,15 +303,16 @@ class LoadHandler(Node):
         """
         Move the forks while the mission manager navigates (the robot does not wait for the lift).
 
-        'pickup': forks to the insertion height (if empty). 'place:<destination>': forks to the
-        raised placement height (if a load is on them). Nobody waits for the result. The skill
+        'pickup' or 'pickup:<place>': forks to the insertion height (if empty; at the deck height
+        of a pickup place on a rack). 'place:<destination>': forks to the raised placement height
+        (if a load is on them). Nobody waits for the result. The skill
         sends the same height later: its goal replaces this one and returns when it is reached.
         """
         if self.busy or self.fork is None or not self.lift.server_is_ready():
             return
         kind, _, dest_id = msg.data.partition(':')
         if kind == 'pickup' and not self.fork.load_detected:
-            height = self.heights().insert
+            height = self.pickup_heights(self.mission.pickup_surface_height(dest_id)).insert
         elif kind == 'place' and self.fork.load_detected and dest_id in self.mission.destinations:
             height = self.heights(self.mission.destinations[dest_id].surface_height).place_raised
         else:
@@ -611,6 +612,36 @@ class LoadHandler(Node):
                             self.fork_thickness, self.insert_fork_top,
                             self.transport_clearance, self.place_clearance, self.release_gap)
 
+    def pickup_heights(self, surface_height=0.0):
+        return pickup_heights(self.mission.load, surface_height, self.fork_min_height,
+                              self.fork_thickness, self.insert_fork_top, self.transport_clearance,
+                              self.place_clearance, self.release_gap)
+
+    def limit_dock_to_platform(self, dock, load_pose, face_offset):
+        """
+        Shorten the insertion into a deck: the mast must stay platform_face_margin from the face.
+
+        The LiDAR measures the front face of the rack (the deck above it is flush with it). The
+        map-based dock leaves a gap of about 1 cm, less than the localization error (the same
+        rule as in the placement).
+        """
+        robot = self.pose_in(self.odom_frame)
+        face = load_pose.compose(Pose2D(face_offset, 0.0, 0.0))
+        expected = robot.relative(face).x - self.lidar_x
+        measured = self.platform_face_range()
+        if measured is None or abs(measured - expected) > self.face_tol:
+            raise HandlingFailure('WRONG_LOCATION', f'platform face expected at {expected:.2f} m, '
+                                  f'LiDAR reads {measured}')
+        remaining = line_errors(robot, dock).remaining
+        room = measured + self.lidar_x - self.platform_reach - self.platform_face_margin
+        if remaining > room:
+            cut = remaining - room
+            dock = dock.compose(Pose2D(-cut, 0.0, 0.0))
+            self.get_logger().info(f'insertion shortened by {100 * cut:.1f} cm to keep the mast '
+                                   f'{100 * self.platform_face_margin:.0f} cm from the platform '
+                                   f'face (LiDAR {measured:.3f} m)')
+        return dock
+
     def dock_standoff(self):
         """Return the base distance from the load center when the forks are fully in the pallet."""
         return self.mission.load.pallet_depth / 2 + self.heel_x + self.heel_gap
@@ -640,12 +671,13 @@ class LoadHandler(Node):
             if self.fork is not None and self.fork.load_detected:
                 raise HandlingFailure('INVALID_REQUEST', f'already carrying a load '
                                       f'({self.fork.estimated_load_kg:.1f} kg on the forks)')
-            h = self.heights()
+            surface = self.mission.box_pickup_surface_height(box.box_id)
+            hp = self.pickup_heights(surface)       # from the floor or from a deck of a rack
             await self.ensure_at_staging(goal_handle, self.mission.pickup_staging(box.box_id))
             self.publish_feedback(goal_handle, 'check_stationary')
             await self.require_stationary(goal_handle)
             self.publish_feedback(goal_handle, 'forks_to_insertion_height')
-            await self.set_fork(h.insert, goal_handle)
+            await self.set_fork(hp.insert, goal_handle)
 
             self.publish_feedback(goal_handle, 'identify')
             target, _ = await self.identify(box, goal_handle)
@@ -704,6 +736,10 @@ class LoadHandler(Node):
             # Insertion: straight along the docking line (at this
             # distance, the camera cannot see the QR code).
             dock = docking_pose(target.estimate(), self.dock_standoff())
+            if surface > 0.0:
+                dock = self.limit_dock_to_platform(
+                    dock, target.estimate(),
+                    self.mission.pickup_surfaces[box.pickup].face_offset)
             await self.drive_to(goal_handle, 'insert', lambda: dock, self.insert_gains,
                                 stall_check=True)
             await self.require_stationary(goal_handle)
@@ -721,14 +757,14 @@ class LoadHandler(Node):
                      f'{self.dock_standoff():.3f}), {100 * self.load_in_base.y:+.1f} cm lateral')
 
             self.publish_feedback(goal_handle, 'lift')
-            await self.set_fork(h.transport, goal_handle)
+            await self.set_fork(hp.lift, goal_handle)
             self.publish_feedback(goal_handle, 'verify_load')
             await self.sleep(self.settle_time)
             load_kg = await self.measure_load(self.measure_time)
             result.measured_load_kg = load_kg
             if not load_supported(load_kg, self.mission.load.mass, self.load_low, self.load_high):
                 # Recoverable: lower the forks and move rearward with no load.
-                await self.set_fork(h.insert, goal_handle)
+                await self.set_fork(hp.insert, goal_handle)
                 staging = docking_pose(target.estimate(), self.staging_standoff())
                 await self.drive_to(goal_handle, 'back_out', lambda: staging,
                                     self.reverse_gains, reverse=True)
@@ -742,6 +778,10 @@ class LoadHandler(Node):
             staging = docking_pose(target.estimate(), self.staging_standoff())
             await self.drive_to(goal_handle, 'back_out', lambda: staging, self.reverse_gains,
                                 reverse=True)
+            if surface > 0.0:
+                # the load is out of the rack: carry it low (the forks stayed at the deck height)
+                self.publish_feedback(goal_handle, 'lower_for_transport')
+                await self.set_fork(hp.transport, goal_handle)
             result.success, result.message = True, f'{box.box_id} picked up ({load_kg:.1f} kg)'
             goal_handle.succeed()
         except HandlingFailure as f:

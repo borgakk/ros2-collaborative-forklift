@@ -18,6 +18,8 @@ if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)
   ament_add_pytest_test(test_no_simulator_shortcuts test/test_no_simulator_shortcuts.py
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 60)
+  ament_add_pytest_test(test_experiments test/test_experiments.py
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 60)
 
   # Tier 2: no simulator (ros2_control mock hardware). These tests always run, also in CI.
   add_launch_test(test/test_mock_control.py

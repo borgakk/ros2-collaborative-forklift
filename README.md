@@ -188,6 +188,8 @@ shows skipped tier-3 tests as NOT EXECUTED, not as passed. For more data, refer 
 ## Documentation
 
 * [docs/multi_robot_coordination.md](docs/multi_robot_coordination.md): fleet coordinator, allocation, protocol, conflicts, rear LiDAR, results
+* [docs/racks.md](docs/racks.md): two-level racks, the carriage camera, pickups from a rack, results
+* [docs/experiments.md](docs/experiments.md): many runs in Gazebo, CSV files, statistics and plots
 * [docs/architecture.md](docs/architecture.md): layers, packages, topic contract
 * [docs/system_design.md](docs/system_design.md): design decisions and trade-offs
 * [docs/coordinate_frames.md](docs/coordinate_frames.md): TF tree, frames, transform authority

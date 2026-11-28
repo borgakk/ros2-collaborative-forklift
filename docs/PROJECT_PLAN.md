@@ -186,7 +186,7 @@ Names and the exact split can change. Less experienced members must get real pro
 - [ ] Cost-based scheduler (travel time, availability)
 - [ ] Handover decision: direct delivery vs handover at a transfer station
 - [ ] Handover sequence: place, release, pick up, verify
-- [ ] Metrics: completion time, idle time, distance (shared with Member 4)
+- [~] Metrics: completion time, success rate, conflicts and the placement error (ground truth) are done: [docs/experiments.md](experiments.md). Idle time and distance need a logger on the robot poses
 - [ ] Compare scheduling strategies
 
 ### Phase 5: Cooperative transport (Members 1 and 2)
@@ -211,11 +211,11 @@ Names and the exact split can change. Less experienced members must get real pro
 - [ ] Extra warehouse scenarios
 
 ### Good first tasks (for less experienced members)
-- [ ] Write a script that prints the mission result and timing from a run log
+- [x] Write a script that prints the mission result and timing from a run log (`scripts/summarize_experiments.py`)
 - [ ] Add weight, size and lift-height fields to the load model and the mission YAML, with a unit test
 - [ ] Write the rack and pallet generator script for the warehouse (SDF output)
 - [ ] Write a metrics logger node (task start, finish, distance) that saves a CSV
-- [ ] Make a plot script for the CSV files
+- [x] Make a plot script for the CSV files (`summary.png` of `scripts/summarize_experiments.py`)
 
 ## 8. Technical risks and decisions
 

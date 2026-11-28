@@ -7,16 +7,20 @@ Conflict primitives for the fleet (Python only, no ROS).
   the zone.
 * path_conflict: does the planned path of one robot (next `lookahead` m) come nearer than
   `clearance` to the other robot or to the planned path of the other robot?
-* choose_priority: deterministic right of way.
+* choose_priority: deterministic right of way (a strict order: no cycle is possible).
+    0. A person always has the priority (later: the robots yield to people).
+    0b. A robot that picks or places cannot move now: it has the priority.
     1. A robot that stands in the zone to which the other robot goes has priority. It must
        go out of the zone before the other robot can come in. (If not, the yielding robot
        waits in the path. Measured in Gazebo: a head-on meeting in the home zone of one
        robot caused a livelock.)
     2. A robot that carries a load has priority (a stop with a load is more dangerous).
     3. A robot that is already in the zone that it holds has priority (it is committed).
+    3b. The robot that reserved the zone first has priority over a robot that comes later.
     4. A robot that moves has priority over a robot that is stopped (thus, only one
        robot must start again).
     5. Stable tie-breaker: the robot with the lower id has priority.
+* PairArbiter: the decision of a pair stays the same while the robots meet (hysteresis).
   The decision stays the same for the full conflict: the robots never yield in turns.
 * DeadlockMonitor: a conflict is a deadlock if two conditions are true. The yielding
   robot waited longer than `timeout`. The priority robot moved less than `min_progress` m
@@ -113,6 +117,31 @@ def in_zone(pose, zone):
     return math.hypot(pose[0] - zone[0], pose[1] - zone[1]) <= zone[2]
 
 
+def build_zones(places, radius, merge_distance=0.5):
+    """
+    Return (zones, alias) for the places of the warehouse.
+
+    places: place id -> ((staging x, y), (load x, y)). The zone of a place is a circle around
+    the point between its staging pose and its load. Places at the same position (the decks of
+    one rack: the lower and the upper deck have the same staging pose) are ONE physical zone:
+    they get the id of the first of them (`alias` place id -> zone id). Two robots that work at two
+    decks of one rack must wait for each other, as for one place.
+    """
+    zones, alias, canonical = {}, {}, []
+    for pid, (staging, load) in places.items():
+        center = ((staging[0] + load[0]) / 2, (staging[1] + load[1]) / 2)
+        same = next((c for c in canonical if math.dist(center, zones[c][:2]) < merge_distance),
+                    None)
+        if same is None:
+            canonical.append(pid)
+            zones[pid] = (center[0], center[1], radius)
+            alias[pid] = pid
+        else:
+            zones[pid] = zones[same]
+            alias[pid] = same
+    return zones, alias
+
+
 @dataclass
 class Contender:
     robot_id: str
@@ -120,19 +149,87 @@ class Contender:
     inside_own_zone: bool = False
     moving: bool = False
     in_others_target: bool = False   # it stands in the zone to which the other robot goes
+    manipulating: bool = False       # it picks or places: it cannot move when it is asked to
+    holds_target: bool = False       # it reserved the zone to which the other robot goes
+    human: bool = False              # a person: always the priority, never yields (later)
 
 
 def choose_priority(a, b):
-    """Return (priority_id, yielding_id, rule) for two robots in a conflict."""
-    rules = (("must clear the other robot's destination zone", lambda c: c.in_others_target),
+    """
+    Return (priority_id, yielding_id, rule) for two robots in a conflict.
+
+    The rules are a strict order, thus two robots never both have the priority, and a chain of
+    robots has no cycle (a cyclic wait is not possible). The first rule that differs decides.
+    """
+    rules = (('a person is there', lambda c: c.human),
+             ('working at its place (cannot move now)', lambda c: c.manipulating),
+             ("must clear the other robot's destination zone", lambda c: c.in_others_target),
              ('carrying a load', lambda c: c.carrying),
              ('already inside its reserved zone', lambda c: c.inside_own_zone),
+             ('reserved the zone first', lambda c: c.holds_target),
              ('already moving', lambda c: c.moving))
     for name, f in rules:
         if f(a) != f(b):
             return (a.robot_id, b.robot_id, name) if f(a) else (b.robot_id, a.robot_id, name)
     first, second = sorted((a.robot_id, b.robot_id))
     return first, second, 'robot-id tie-breaker'
+
+
+class PairArbiter:
+    """
+    Keep the decision of each pair of robots while they are in each other's way (hysteresis).
+
+    The decision is made once by choose_priority. It stays the same while the robots meet:
+    every call within `hold` s of the last call returns the stored decision, even if the facts
+    changed (a robot that stopped is not "moving" any more, the other robot passed the zone).
+    Without this memory the priority changed from tick to tick, and the coordinator paused and
+    resumed the two robots in turns every 1-3 s (seen in Gazebo). A person (`human`) always
+    wins, and the robots yield. `override` records a swap (deadlock recovery).
+    """
+
+    def __init__(self, hold=8.0):
+        self.hold = hold
+        self.decisions = {}             # frozenset of two ids -> [priority, yielder, rule, seen]
+
+    def decide(self, a, b, now):
+        """Return (priority_id, yielding_id, rule)."""
+        key = frozenset((a.robot_id, b.robot_id))
+        d = self.decisions.get(key)
+        if a.human != b.human:                       # a person beats the stored decision
+            d = None
+        if d is not None and now - d[3] <= self.hold:
+            d[3] = now
+            return d[0], d[1], d[2]
+        pr, yl, rule = choose_priority(a, b)
+        self.decisions[key] = [pr, yl, rule, now]
+        return pr, yl, rule
+
+    def peek(self, robot_a, robot_b, now):
+        """Return the stored (priority_id, yielder_id, rule) of a pair, or None (no decision)."""
+        d = self.decisions.get(frozenset((robot_a, robot_b)))
+        return (d[0], d[1], d[2]) if d is not None and now - d[3] <= self.hold else None
+
+    def override(self, priority_id, yielder_id, rule, now):
+        self.decisions[frozenset((priority_id, yielder_id))] = [priority_id, yielder_id, rule,
+                                                                now]
+
+    def forget(self, robot_a, robot_b):
+        self.decisions.pop(frozenset((robot_a, robot_b)), None)
+
+    def expire(self, now):
+        for key in [k for k, d in self.decisions.items() if now - d[3] > self.hold]:
+            del self.decisions[key]
+
+
+def task_zones(pickup_zone, destination_zone, picked):
+    """
+    Return the zones that a task still needs: both before the pickup, only the destination after.
+
+    A robot that works for the task needs these places to itself. The coordinator does not give a
+    second task that needs the same zone to a second robot at the same time (for example, the
+    two decks of one rack have one zone): the second robot would drive to the same staging pose.
+    """
+    return {destination_zone} if picked else {pickup_zone, destination_zone}
 
 
 class DeadlockMonitor:

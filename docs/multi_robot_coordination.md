@@ -202,24 +202,61 @@ states of the robot, from the fleet agent, are: `IDLE`, `TASK_ASSIGNED`,
 | Conflict | Detection (only robot estimates) | Solution |
 |---|---|---|
 | duplicate claim | registry | the first valid claim wins; the coordinator refuses the other claim (TASK_CLAIM event) |
-| zone (pickup, shelf, home) | a robot goes to a place with a reserved zone, or a different robot is in the zone | the robot waits outside the zone until it gets the zone; the coordinator sends an idle occupant to home; to stop a cyclic wait, the occupant goes out first |
+| zone (pickup, shelf, home) | a robot goes to a place with a reserved zone, or a different robot holds or is in the zone; or the path of a robot leads into the zone of a robot that works there | **one decision for each pair** (arbiter, below): the robot without the priority waits (outside the zone if it has not entered); the robot with the priority goes on, it is never paused for an intruder; the coordinator sends an idle occupant to home |
 | path / head-on / intersection | the two robots navigate, and the Nav2 path of one robot (next 5 m) comes in 2.2 m of the other robot or its path | priority rules → the robot that gives way pauses; it continues when the path of the priority robot does not touch its position or its route, and the robots are more than 3 m apart |
 | blocked path (stationary robot) | (not a coordination conflict) | Nav2 sees the robot with the front or rear LiDAR and makes a new path around it |
 | reverse motion into a different robot | the rear state of the robot is STOP during a manoeuvre, and the other robot is behind it | the robot behind gives way; after 8 s the coordinator sends it to its wait location (home); the robot in reverse continues when its rear is clear |
 | deadlock | the robot that gives way waited more than 40 s, and the priority robot moved less than 0.3 m in 15 s | 1) the robot that gives way moves back 1 m (only if its rear LiDAR is clear); 2) the right of way changes one time; 3) ESCALATED (reported, no blind manoeuvre) |
 
-Priority rules (deterministic, decided one time for each conflict, so that the robots do not
-give way to each other in turn):
-1. The robot in the zone that the other robot goes to. It must go out so that the other robot
+Priority rules (a strict order, the first rule that differs decides; `choose_priority` in
+`conflicts.py`):
+0. A person (not used yet: the robots will give way to people; the person never yields).
+1. The robot that picks or places (`PICKING`, `PLACING`). It cannot move when it is asked to.
+2. The robot in the zone that the other robot goes to. It must go out so that the other robot
    can come in. This rule was added after a livelock in a Gazebo head-on test: the robot that
    gave way waited in the home zone of the priority robot, the zone conflict released it, and
    the next path conflict stopped it again.
-2. The robot with a load, from the task lifecycle (PICKED_UP / DELIVERY_IN_PROGRESS). The
+3. The robot with a load, from the task lifecycle (PICKED_UP / DELIVERY_IN_PROGRESS). The
    effort-based load sensing of the lift is not used here, because it changed to true on an
    empty robot during that head-on test.
-3. The robot that is already in its reserved zone.
-4. The robot that moves.
-5. The lower robot ID.
+4. The robot that is already in its reserved zone.
+5. The robot that reserved the zone first.
+6. The robot that moves.
+7. The lower robot ID.
+
+**One decision for each pair (`PairArbiter`).** The rules give a strict order, thus a chain of
+robots has no cycle (a test checks random groups). The decision of a pair is also *kept* while
+the robots meet (`priority_hold`, 8 s after the last meeting; the deadlock swap overrides it).
+Before this, the zone logic did not use the priority rules: a robot that held a zone and worked
+there was paused when another robot only passed through the zone, and the passing robot was
+paused by the zone of the first one at the same time. The coordinator broke this cyclic wait
+again and again, and paused and resumed the two robots in turns every 1-3 s for up to 40 s
+(racks mission, Gazebo: a pallet was placed 67 cm off its target in that time). Now, a
+robot with the priority is not paused for a weaker robot. A weaker robot that stands in its zone
+waits where it is, and a weaker robot whose Nav2 path leads into the zone of a robot that
+works there waits **before** the zone (`gate_paths`). **Waiting is the only reaction now**:
+a route around the zone (a keep-out area in the costmap of the waiting robot) is the next step.
+The same mechanism will serve a person: a person gets the first rule, the robots wait or
+(later) plan around the person.
+
+**Places at one position are one zone (`build_zones`).** The lower and the upper deck of a rack
+have the same staging pose. Their zones had different ids, thus two robots could work at the
+two decks and drive to the same staging pose at the same time. Now a place at the position of an
+earlier place (0.5 m) gets the id of that place.
+
+**A task waits while a different robot works at its zone (`zone_busy`).** The coordinator does not
+give a task to a robot if a task of a different robot still needs the zone of its pickup or its
+destination (a task needs both zones before the pickup, only the destination after it). The
+task stays planned and starts when the zone is free. The robots that work at places of their own
+(the three shelves and the three floor pickups) never wait, thus the baseline mission is
+unchanged (117 s, 0 conflicts). This avoids the meeting in front of the rack instead of settling
+it: in the racks mission, two robots with a load drove to the staging pose of one rack, the one
+followed the other closely (rear-blocked conflicts for 45 s), and in one run a pallet fell to
+the floor.
+
+**The rear-blocked conflict uses the same decision.** The reversing robot gives way only if it
+has the priority in the pair (before this, it always had, and a path conflict that gave the
+priority to the other robot a moment before made the two decisions work against each other).
 
 **The forks of the other robots in the costmaps.** The fork tines are below the two LiDAR scan
 planes. Thus a robot sees a different robot only by its chassis, 1.4 m behind the fork tips of

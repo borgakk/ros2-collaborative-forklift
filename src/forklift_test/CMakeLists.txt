@@ -29,6 +29,9 @@ if(BUILD_TESTING)
   add_launch_test(test/test_fleet_coordinator.py
     TIMEOUT 900
     ENV ROS_DOMAIN_ID=110)
+  add_launch_test(test/test_fleet_zone_traffic.py
+    TIMEOUT 600
+    ENV ROS_DOMAIN_ID=119)
 
   # Tier 3: Gazebo simulation. These tests need gz + GPU/EGL rendering. To disable them, use
   #   colcon test --cmake-args -DFORKLIFT_SIM_TESTS=OFF   (or build with that option)

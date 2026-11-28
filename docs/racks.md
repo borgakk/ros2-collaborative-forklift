@@ -75,13 +75,16 @@ box ids and its own Gazebo load models (`qr_load_box_d..f`, made by
   the code would leave the image. On a lower deck the forks go down while the camera collects
   detections, as before. `camera_verify: false` (a destination option) still skips the check, with
   `NaN` errors; no destination uses it now.
-* **Two codes in the image.** A load on the lower deck of the same rack is also in the image.
-  The OpenCV locator often finds *no* symbol when two are in the view (the load on the upper deck
-  was placed correctly but the check failed in 4 of 7 runs). Two fixes: the detector searches two
-  overlapping horizontal bands when the full image gives nothing (`_locate_in_bands`,
-  about 13 ms more for an image without a code), and the load handler prefers the expected box
+* **Two codes in the image.** A load on the lower deck of the same rack is also in the image. The
+  OpenCV locator often finds *no* symbol when two are in the view, one above the other or side by
+  side (the load on the upper deck was placed correctly but the check failed in 4 of 7 runs; the
+  two decoy pallets of the perception test were not found either, after the camera moved 2 cm).
+  Fixes: the detector searches four overlapping parts of the image (upper, lower, left, right)
+  when the full image gives nothing (`_locate_in_tiles`; about 20 ms, on every third frame while
+  nothing is found, on every frame after a find), and the load handler prefers the expected box
   among the detections (`choose_detection`; two loads one above the other have the same lateral
-  offset).
+  offset). A `cv2.error` of the single-symbol locator (convexHull) was not caught and stopped the
+  `qr_detector` node: it is caught now.
 * **Pickups from a rack work** (mission `racks_pick`, below). See "Pickup from a deck".
 * **The east rack is not used by the racks mission.** The staging pose of `RACK_E_*` (5.2, 2.72) is
   2.7 m north of the home of the Mecanum robot (5.0, 0.0). A robot that comes from the pickup row
@@ -91,9 +94,11 @@ box ids and its own Gazebo load models (`qr_load_box_d..f`, made by
   runs. Therefore `BOX_E` goes to `SHELF_02`. The same would hold for a robot that must reach the
   west rack while the other robot is parked at (-6, 0). Possible fixes: other home positions, or
   a coordinator that asks the parked robot to move, or an allocator cost for the crossing.
-* **Two robots at one staging pose.** `BOX_D` (upper) and `BOX_F` (lower) use the same rack, thus
-  the same staging pose. The zone reservation of the coordinator serializes them (runs with up to
-  15 conflicts, all resolved; the slowest run took 273 s instead of 149 s).
+* **Two robots at one rack.** The two decks of a rack have one staging pose and one zone
+  (`build_zones`). The coordinator gives a second task that needs the same zone to the second
+  robot only when the first robot has finished at it (`zone_busy`). `BOX_D` (upper deck) and
+  `BOX_F` (lower deck) of the racks mission are therefore done one after the other: 145 to 152 s,
+  0 conflicts (before this: 149 to 273 s, up to 15 conflicts, one pallet fell to the floor).
 
 ## Pickup from a deck (`mission:=racks_pick`)
 
@@ -149,26 +154,22 @@ camera check of the upper deck failed in 4 of 7 runs (two codes in the image, fi
 is slow because of conflicts at the shared west rack (one rack, one staging pose, two robots).
 Three runs are not statistics.
 
-### Pickup from a deck (Gazebo, 2026-11-28, four runs, ground truth of the simulator)
+### Pickup from a deck (Gazebo, 2026-11-28)
 
-`mission:=racks_pick`: **2 of 4 runs delivered 3/3 boxes** (189 s and 187 s, 2 and 1 conflicts).
-The pickups from both decks worked in all four runs (the load is lifted off the deck, taken out of
-the rack and lowered; 0.5 to 5.5 cm of shortened insertion). The two other runs failed after the
-pickup, in the traffic of the two robots:
+`mission:=racks_pick`. Before the traffic fixes (zone logic without the priority rules): **2 of 4
+runs** delivered all boxes. The pickups from both decks worked in all four runs (the load is
+lifted off the deck, taken out of the rack and lowered; 0.5 to 5.5 cm of shortened insertion).
+Two runs failed after the pickup, in the traffic of the two robots: one traffic jam of 170 s,
+and one pallet placed 67 cm and 11 deg off `SHELF_01` while the coordinator paused and resumed
+the robots in turns for 40 s ("cyclic wait broken", about 30 pause and resume pairs). The west
+rack stands behind `SHELF_01` in the same aisle: a robot on the way to `PICK_RACK_W_*` crosses
+the zone of `SHELF_01`, and the old zone logic paused the robot that held and used the zone.
 
-| Run | BOX_G (upper deck -> `SHELF_01`) | BOX_H (lower deck -> `SHELF_03`) | BOX_I (floor -> `SHELF_02`) |
-|---|---|---|---|
-| 1 | 189 s run: 1.0 cm | 4.9 cm | 1.9 cm |
-| 2 | 1.1 cm | not delivered: traffic jam (170 s of path, rear and deadlock conflicts, then the 500 s limit of the experiment) | 2.8 cm |
-| 3 | picked up, placed 67 cm and 11 deg off `SHELF_01`: the camera check failed (zone conflicts between the robots at that time), the task is HELD | not started | 4.4 cm |
-| 4 | 1.6 cm | 6.7 cm | 1.8 cm |
-
-Cause (not fully understood): the west rack stands behind `SHELF_01` in the same aisle. A robot
-that goes to `PICK_RACK_W_*` passes the zone of `SHELF_01` (the zone is a circle of 2.0 m around
-the point between the staging pose and the load), and the zone of the pickup place is held by the
-other robot at the same time. The coordinator yields and resumes the robots in turns every 1-3 s
-for up to 40 s ("cyclic wait broken", about 30 pause and resume pairs in run 3). One robot was
-placing a load during that time and the pallet ended 67 cm off the target. Possible fixes: a
-hysteresis after a cyclic wait is broken, smaller zones, or no concurrent work at the two
-neighbours. The box on the upper deck itself is not the cause: its pickup and its placement were
-good in three runs.
+After the traffic fixes (`docs/multi_robot_coordination.md`: strict priority, one decision for
+each pair, waiting before the zone, one zone for the decks of a rack, tasks of one zone one after
+the other): **8 of 8 runs delivered 3/3 boxes** (five runs: 183 to 190 s; a later check of three
+runs with the last fix: 182, 201 and 204 s; 8 to 15 conflicts, all resolved). Distance to the
+target 0.1 to 9.2 cm. The `racks` mission: 145, 152 and 149 s with 0 conflicts. The baseline
+mission: 117 s, 0 conflicts. An intermediate version (shared zones and the rear decision, but no waiting of the tasks) failed once in
+three `racks` runs (two robots with a load at one rack, a pallet fell to the floor), which led to the last fix.
+No statistics yet: a few runs for each mission.

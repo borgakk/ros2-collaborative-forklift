@@ -32,6 +32,8 @@ class FakeRobot:
         self.x, self.y, self.yaw = x, y, 0.0
         # m/s of the fake robot (fast: thus, the tests are short)
         self.speed = speed
+        # s of the pickup and of the placement (real robots: about 20 s; short in most tests)
+        self.handling = 0.5
         self.state, self.mission_state = 'IDLE', 'IDLE'
         self.box, self.dest = '', ''
         self.carrying = self.paused = self.nav_active = False
@@ -142,7 +144,7 @@ class FakeRobot:
                 return self._abort(goal_handle, result)
             self.set_state('PICKING', 'ALIGN_FORKS')
             self.dest = b.destination                 # "decoded from the QR code"
-            if not self.wait(0.5, goal_handle) or not self.heartbeat:
+            if not self.wait(self.handling, goal_handle) or not self.heartbeat:
                 return self._abort(goal_handle, result)
             self.carrying = True
             self.picked.append(box)
@@ -151,7 +153,7 @@ class FakeRobot:
             if not self.drive_to(d.x, d.y, goal_handle) or not self.heartbeat:
                 return self._abort(goal_handle, result)
             self.set_state('PLACING', 'PLACE_BOX')
-            if not self.wait(0.5, goal_handle):
+            if not self.wait(self.handling, goal_handle):
                 return self._abort(goal_handle, result)
             self.carrying = False
             self.delivered.append(box)

@@ -56,6 +56,7 @@ fleet_coordinator:
     deadlock_window: 15.0
     deadlock_min_progress: 0.3
     backoff_distance: 1.0          # deadlock recovery: the yielding robot moves rearward (the rear LiDAR protects it)
+    priority_hold: 8.0             # s: the decision of a pair of robots stays the same while they meet (no flip-flop)
     escalate_after: 180.0          # if a conflict is not solved in this time -> ESCALATED (reported)
     rear_conflict_range: 3.0       # a robot at this distance behind a rear-blocked robot is involved
     rear_wait_before_move: 8.0     # then the coordinator sends the robot behind to its waiting location

@@ -93,3 +93,126 @@ def test_deadlock_needs_long_wait_and_no_progress():
 
 def test_in_zone():
     assert in_zone((1.0, 1.0), (0.0, 0.0, 1.5)) and not in_zone((2.0, 2.0), (0.0, 0.0, 1.5))
+
+
+# ------------------------------------------------------------- strict order and memory (arbiter)
+
+def test_a_robot_that_works_at_its_place_has_the_priority_over_a_robot_that_passes():
+    from forklift_fleet.conflicts import choose_priority, Contender
+    working = Contender('forklift_2', manipulating=True)
+    passing = Contender('forklift_1', moving=True, in_others_target=True)
+    pr, yl, rule = choose_priority(working, passing)
+    assert (pr, yl) == ('forklift_2', 'forklift_1') and 'cannot move' in rule
+
+
+def test_the_robot_that_reserved_the_zone_first_goes_before_a_newcomer():
+    from forklift_fleet.conflicts import choose_priority, Contender
+    pr, yl, rule = choose_priority(Contender('forklift_2', holds_target=True),
+                                   Contender('forklift_1'))
+    assert (pr, yl, rule) == ('forklift_2', 'forklift_1', 'reserved the zone first')
+
+
+def test_the_priority_is_a_strict_order_without_cycles():
+    """
+    Check that a chain of robots has no cycle (no cyclic wait).
+
+    A robot that beats a second robot never loses to a robot that loses to the second robot.
+    """
+    import itertools
+    import random
+    from forklift_fleet.conflicts import choose_priority, Contender
+    rng = random.Random(7)
+    for _ in range(300):
+        group = [Contender(f'r{i}', *(rng.random() < 0.4 for _ in range(7)))
+                 for i in range(4)]
+        beats = {(a.robot_id, b.robot_id)
+                 for a, b in itertools.permutations(group, 2)
+                 if choose_priority(a, b)[0] == a.robot_id}
+        for a, b in itertools.permutations(group, 2):
+            assert ((a.robot_id, b.robot_id) in beats) != ((b.robot_id, a.robot_id) in beats)
+        for a, b, c in itertools.permutations([g.robot_id for g in group], 3):
+            if (a, b) in beats and (b, c) in beats:
+                assert (a, c) in beats, f'cycle {a} > {b} > {c}'
+
+
+def test_the_arbiter_keeps_its_decision_while_the_robots_meet():
+    from forklift_fleet.conflicts import Contender, PairArbiter
+    arbiter = PairArbiter(hold=8.0)
+    first = arbiter.decide(Contender('forklift_1', moving=True), Contender('forklift_2'), 0.0)
+    assert first[:2] == ('forklift_1', 'forklift_2')
+    # the facts flip (the other robot moves, the first robot stopped), the decision does not
+    for t in (1.0, 3.0, 6.0, 9.0, 12.0):
+        again = arbiter.decide(Contender('forklift_1'), Contender('forklift_2', moving=True,
+                                                                  manipulating=True), t)
+        assert again[:2] == ('forklift_1', 'forklift_2'), f'changed at {t} s'
+
+
+def test_the_arbiter_decides_again_after_the_robots_were_apart_for_the_hold_time():
+    from forklift_fleet.conflicts import Contender, PairArbiter
+    arbiter = PairArbiter(hold=8.0)
+    arbiter.decide(Contender('forklift_1', moving=True), Contender('forklift_2'), 0.0)
+    pr, yl, _ = arbiter.decide(Contender('forklift_1'), Contender('forklift_2', moving=True),
+                               20.0)
+    assert (pr, yl) == ('forklift_2', 'forklift_1')
+    arbiter.expire(40.0)
+    assert not arbiter.decisions
+
+
+def test_a_person_always_wins_and_override_records_a_swap():
+    from forklift_fleet.conflicts import Contender, PairArbiter
+    arbiter = PairArbiter()
+    arbiter.decide(Contender('forklift_1', manipulating=True), Contender('forklift_2'), 0.0)
+    pr, yl, rule = arbiter.decide(Contender('forklift_1', manipulating=True),
+                                  Contender('human_1', human=True), 1.0)
+    assert (pr, yl) == ('human_1', 'forklift_1') and 'person' in rule
+    arbiter.override('forklift_2', 'forklift_1', 'deadlock swap', 2.0)
+    assert arbiter.decide(Contender('forklift_1', manipulating=True), Contender('forklift_2'),
+                          3.0)[:2] == ('forklift_2', 'forklift_1')
+
+
+# ------------------------------------------------------------------ one zone for one position
+
+def test_places_at_the_same_position_are_one_zone():
+    from forklift_fleet.conflicts import build_zones
+    places = {'PICK_RACK_W_LOW': ((-5.2, 2.72), (-5.2, 5.3)),
+              'PICK_RACK_W_HIGH': ((-5.2, 2.72), (-5.2, 5.3)),
+              'RACK_W_LOW': ((-5.2, 2.72), (-5.2, 5.3)),
+              'SHELF_01': ((-3.0, 2.72), (-3.0, 5.3)),
+              'RACK_E_LOW': ((5.2, 2.72), (5.2, 5.3))}
+    zones, alias = build_zones(places, 2.0)
+    assert alias['PICK_RACK_W_HIGH'] == alias['RACK_W_LOW'] == 'PICK_RACK_W_LOW'
+    assert alias['SHELF_01'] == 'SHELF_01' and alias['RACK_E_LOW'] == 'RACK_E_LOW'
+    assert zones['RACK_W_LOW'] == zones['PICK_RACK_W_LOW'] == (-5.2, 4.01, 2.0)
+    assert set(zones) == set(places)
+
+
+def test_the_real_mission_has_one_zone_for_the_decks_of_a_rack():
+    from forklift_task_manager.mission_config import default_mission_path, load_mission
+    from forklift_fleet.conflicts import build_zones
+    m = load_mission(default_mission_path())
+    places = {pid: ((m.staging_pose(p).x, m.staging_pose(p).y), (p.x, p.y))
+              for pid, p in m.pickups.items()}
+    places.update({did: ((m.staging_pose(d.pose).x, m.staging_pose(d.pose).y),
+                         (d.pose.x, d.pose.y)) for did, d in m.destinations.items()})
+    _, alias = build_zones(places, 2.0)
+    for side in ('W', 'E'):
+        ids = {alias[f'{pre}{side}_{lvl}'] for pre in ('PICK_RACK_', 'RACK_')
+               for lvl in ('LOW', 'HIGH')}
+        assert len(ids) == 1, ids
+    assert len({alias[p] for p in ('PICK_01', 'PICK_02', 'PICK_03', 'SHELF_01', 'SHELF_02',
+                                   'SHELF_03')}) == 6          # the floor places stay apart
+
+
+def test_a_task_needs_both_places_before_the_pickup_and_the_destination_after_it():
+    from forklift_fleet.conflicts import task_zones
+    assert task_zones('PICK_RACK_W_LOW', 'SHELF_01', False) == {'PICK_RACK_W_LOW', 'SHELF_01'}
+    assert task_zones('PICK_RACK_W_LOW', 'SHELF_01', True) == {'SHELF_01'}
+
+
+def test_peek_returns_the_stored_decision_without_deciding():
+    from forklift_fleet.conflicts import Contender, PairArbiter
+    arbiter = PairArbiter(hold=8.0)
+    assert arbiter.peek('forklift_1', 'forklift_2', 0.0) is None
+    arbiter.decide(Contender('forklift_1'), Contender('forklift_2', moving=True), 0.0)
+    assert arbiter.peek('forklift_2', 'forklift_1', 5.0)[:2] == ('forklift_2', 'forklift_1')
+    assert arbiter.peek('forklift_1', 'forklift_2', 20.0) is None            # too old

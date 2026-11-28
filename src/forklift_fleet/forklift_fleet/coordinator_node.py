@@ -34,8 +34,8 @@ import signal
 from action_msgs.msg import GoalStatus
 from forklift_fleet.allocator import (AllocatorConfig, plan, RobotView, straight_route,
                                       TaskView, unassignable)
-from forklift_fleet.conflicts import (choose_priority, Contender, DeadlockMonitor, in_zone,
-                                      path_conflict, ReservationTable)
+from forklift_fleet.conflicts import (build_zones, Contender, DeadlockMonitor, in_zone,
+                                      PairArbiter, path_conflict, ReservationTable, task_zones)
 from forklift_fleet.registry import (ACTIVE, DELIVERED, DELIVERY_IN_PROGRESS, PICKED_UP,
                                      PICKUP_IN_PROGRESS, TaskRegistry, TransitionError)
 from forklift_interfaces.action import RunMission
@@ -124,7 +124,7 @@ class Coordinator(Node):
             ('deadlock_min_progress', 0.3), ('backoff_distance', 1.0),
             ('escalate_after', 180.0), ('rear_conflict_range', 3.0),
             ('rear_wait_before_move', 8.0), ('home_tolerance', 0.25),
-            ('home_attempts', 3), ('failure_cooldown', 10.0))}
+            ('home_attempts', 3), ('failure_cooldown', 10.0), ('priority_hold', 8.0))}
         self.alloc_cfg = AllocatorConfig(**{k: float(p(k, getattr(AllocatorConfig(), k)))
                                             for k in AllocatorConfig.__dataclass_fields__})
         # Capabilities of each robot type (the allocator compares the robots in seconds and checks
@@ -143,6 +143,8 @@ class Coordinator(Node):
 
         self.registry = None
         self.reservations = ReservationTable(self.cfg['reservation_ttl'])
+        self.arbiter = PairArbiter(self.cfg['priority_hold'])   # one stable decision per pair
+        self._waits_logged = set()      # (task, robot, other task) of the waits that were reported
         self.conflicts = {}
         self.conflict_count = 0
         self.events = []
@@ -214,13 +216,12 @@ class Coordinator(Node):
 
     def _zones(self):
         """Place id -> (x, y, radius): around the point between its staging pose and its load."""
-        m, z = self.mission_cfg, {}
-        for pid, pose in m.pickups.items():
-            s = m.staging_pose(pose)
-            z[pid] = ((s.x + pose.x) / 2, (s.y + pose.y) / 2, self.cfg['zone_radius'])
-        for did, d in m.destinations.items():
-            s = m.staging_pose(d.pose)
-            z[did] = ((s.x + d.pose.x) / 2, (s.y + d.pose.y) / 2, self.cfg['zone_radius'])
+        m = self.mission_cfg
+        places = {pid: ((m.staging_pose(pose).x, m.staging_pose(pose).y), (pose.x, pose.y))
+                  for pid, pose in m.pickups.items()}
+        places.update({did: ((m.staging_pose(d.pose).x, m.staging_pose(d.pose).y),
+                             (d.pose.x, d.pose.y)) for did, d in m.destinations.items()})
+        z, self.zone_alias = build_zones(places, self.cfg['zone_radius'])
         for rid, r in self.robots.items():
             z[f'HOME_{rid}'] = (r.home[0], r.home[1], 1.5)
         return z
@@ -476,7 +477,9 @@ class Coordinator(Node):
                            f'{total:.1f} {unit}; {where})')
                 self._last_plan = text
             for r in idle:
-                seq = assignment.get(r.id, [])
+                # the first task of the plan whose places no other robot uses now
+                seq = [tv for tv in assignment.get(r.id, [])
+                       if not self.zone_busy(tv.task_id, r.id)]
                 if seq:
                     granted, t, reason = self.registry.claim(
                         self.registry.tasks[seq[0].task_id].box_id, r.id)
@@ -491,6 +494,36 @@ class Coordinator(Node):
                     not any(t.reserved_for == r.id for t in self.registry.unassigned()) and \
                     not self.home(r) and r.home_failures < self.cfg['home_attempts']:
                 self.send_nav(r, 'home', r.home)
+
+    def zone_busy(self, task_id, robot_id):
+        """
+        Return True if a task of a different robot needs a zone that this task needs too.
+
+        The task waits (it stays planned) until that robot has finished at the place. Places at
+        one position are one zone (the decks of a rack): two robots must not drive to the same
+        staging pose in turns of a few seconds. Tasks with places of their own never wait.
+        """
+        t = self.registry.tasks[task_id]
+        mine = task_zones(self.zone_alias.get(t.pickup_id, t.pickup_id),
+                          self.zone_alias.get(t.destination_id, t.destination_id), False)
+        for o in self.robots.values():
+            if o.id == robot_id:
+                continue
+            for ot in self.registry.owned_by(o.id):
+                theirs = task_zones(
+                    self.zone_alias.get(ot.pickup_id, ot.pickup_id),
+                    self.zone_alias.get(ot.qr_destination_id or ot.destination_id,
+                                        ot.qr_destination_id or ot.destination_id),
+                    ot.state in (PICKED_UP, DELIVERY_IN_PROGRESS))
+                shared = mine & theirs
+                if shared:
+                    key = (task_id, robot_id, ot.task_id)
+                    if key not in self._waits_logged:
+                        self._waits_logged.add(key)
+                        self.event(f'{task_id} waits for {robot_id}: {o.id} works at '
+                                   f'{", ".join(sorted(shared))} for {ot.task_id}')
+                    return True
+        return False
 
     def is_idle(self, r):
         s = r.status
@@ -648,14 +681,28 @@ class Coordinator(Node):
             t = owned[0]
             if s.state in ('NAVIGATING_TO_DESTINATION', 'PLACING') or t.state in (
                     PICKED_UP, DELIVERY_IN_PROGRESS):
-                return t.qr_destination_id or t.destination_id
-            return t.pickup_id
+                return self.zone_alias.get(t.qr_destination_id or t.destination_id,
+                                           t.qr_destination_id or t.destination_id)
+            return self.zone_alias.get(t.pickup_id, t.pickup_id)
         if (r.nav is not None and r.nav[0] == 'home') or r.nav_resend:
             return f'HOME_{r.id}'
         return ''
 
     async def manage_zones(self, now):
+        """
+        Reserve the zone of the place where each robot works, and settle every meeting once.
+
+        A robot that wants a zone (its target) meets the robots that hold it or stand in it.
+        For each of them the arbiter gives ONE decision (conflicts.PairArbiter). The robot that has
+        the priority goes on (it takes a reservation of a weaker robot). A weaker robot that stands
+        in the zone, or whose path leads into the zone of a robot that works there, waits where
+        it is (outside, if it has not entered). A stronger robot makes the robot wait, never the
+        reverse: the order is strict, thus a cyclic wait cannot happen, and the memory of
+        the arbiter keeps the decision, thus the robots are not paused and resumed in turns.
+        """
         self.reservations.expire(now)
+        self.arbiter.expire(now)
+        wanted = {}                    # conflict id -> (priority robot, waiting robot, zone, rule)
         for r in self.robots.values():
             if r.status is None:
                 continue
@@ -669,31 +716,94 @@ class Coordinator(Node):
             if not target or target not in self.zones:
                 continue
             zone = self.zones[target]
-            granted, holder = self.reservations.grant(target, r.id, now, 'enter')
-            occupant = next((o.id for o in self.robots.values() if o.id != r.id and
-                             o.pose is not None and in_zone(o.pose, zone)), '')
+            holder = self.reservations.holder(target, now)
+            blockers = [holder] if holder and holder != r.id and holder in self.robots else []
+            blockers += [o.id for o in self.robots.values() if o.id != r.id and
+                         o.pose is not None and in_zone(o.pose, zone) and o.id not in blockers]
+            stronger, weaker = [], []
+            for bid in blockers:
+                b = self.robots[bid]
+                if b.status is None:
+                    continue
+                pr, _, rule = self.arbiter.decide(self.contender(r, b), self.contender(b, r), now)
+                (stronger if pr == bid else weaker).append((bid, rule))
             cid = f'ZONE:{target}:{r.id}'
-            blocked = (not granted) or bool(occupant)
-            if granted and occupant:
+            blocked = bool(stronger)
+            if blocked:
                 self.reservations.release(target, r.id)
+            else:
+                if holder and holder != r.id:                      # a weaker robot had reserved it
+                    self.reservations.release(target, holder)
+                self.reservations.grant(target, r.id, now, 'enter')
+                for bid, rule in weaker:
+                    b = self.robots[bid]
+                    if in_zone(b.pose, zone) and self.target_zone(b) != target:
+                        wanted[f'ZONE:{target}:{bid}'] = (r.id, bid, target, rule)
             near = math.dist(r.pose, zone[:2]) <= zone[2] + self.cfg['zone_approach_margin']
             if blocked and near and cid not in self.conflicts:
-                other = holder if not granted else occupant
+                other, rule = stronger[0]
                 c = Conflict(cid, 'ZONE', other, r.id, target, now,
-                             f'{target} reserved by / occupied by {other}', DeadlockMonitor())
+                             f'{target} reserved by / occupied by {other}: {rule}',
+                             DeadlockMonitor())
                 self.conflicts[cid] = c
                 self.conflict_count += 1
                 self.publish_conflict(c)
                 await self.yield_robot(r, cid)
                 c.applied = True
             elif blocked and cid in self.conflicts:
-                await self.unblock_zone(self.conflicts[cid], holder if not granted else occupant)
+                await self.unblock_zone(self.conflicts[cid], stronger[0][0])
             elif not blocked and cid in self.conflicts:
                 c = self.conflicts.pop(cid)
                 c.status = 'RESOLVED'
                 c.recovery = (c.recovery + '; ' if c.recovery else '') + \
                     f'{target} granted to {r.id}'
                 await self.resume_robot(r, cid)
+                self.publish_conflict(c, success=True)
+        self.gate_paths(wanted, now)
+        await self.apply_zone_waits(wanted, now)
+
+    def gate_paths(self, wanted, now):
+        """Find the robots whose path leads into the zone of a robot that works there."""
+        for r in self.robots.values():
+            target = self.target_zone(r) if r.available and r.status is not None else ''
+            if not target or target not in self.zones or r.pose is None:
+                continue
+            zone = self.zones[target]
+            committed = (in_zone(r.pose, zone) and
+                         self.reservations.holder(target, now) == r.id)
+            if not committed:
+                continue
+            for b in self.robots.values():
+                if (b.id == r.id or b.status is None or b.pose is None or not b.available
+                        or in_zone(b.pose, zone) or self.target_zone(b) == target
+                        or not b.status.nav_active):
+                    continue
+                if not any(in_zone((p.x, p.y), zone) for p in b.status.path_ahead):
+                    continue
+                pr, _, rule = self.arbiter.decide(self.contender(r, b), self.contender(b, r), now)
+                if pr == r.id:
+                    wanted.setdefault(f'ZONE:{target}:{b.id}',
+                                      (r.id, b.id, target, f'{rule}; its path crosses the zone'))
+
+    async def apply_zone_waits(self, wanted, now):
+        """Start and end the waits that manage_zones and gate_paths decided."""
+        for cid, (pr, yl, zid, rule) in wanted.items():
+            if cid in self.conflicts:
+                continue
+            c = Conflict(cid, 'ZONE', pr, yl, zid, now,
+                         f'{yl} must wait outside {zid}: {rule}', DeadlockMonitor())
+            c.gate = True
+            self.conflicts[cid] = c
+            self.conflict_count += 1
+            self.publish_conflict(c)
+            await self.yield_robot(self.robots[yl], cid)
+            c.applied = True
+        for cid, c in list(self.conflicts.items()):
+            if c.kind == 'ZONE' and getattr(c, 'gate', False) and cid not in wanted:
+                c.status = 'RESOLVED'
+                c.recovery = f'{c.priority} left {c.resource} or the path is free'
+                self.conflicts.pop(cid)
+                await self.resume_robot(self.robots[c.yielder], cid)
                 self.publish_conflict(c, success=True)
 
     async def unblock_zone(self, c, other_id):
@@ -743,7 +853,10 @@ class Coordinator(Node):
         blocking = theirs in self.zones and in_zone(r.pose, self.zones[theirs])
         return Contender(r.id, carrying=self.carrying(r), inside_own_zone=inside,
                          moving=r.status.speed > 0.05 and not r.yields,
-                         in_others_target=blocking)
+                         in_others_target=blocking,
+                         manipulating=r.status.state in ('PICKING', 'PLACING'),
+                         holds_target=(theirs in self.zones and
+                                       self.reservations.holder(theirs, self.now()) == r.id))
 
     async def detect_conflicts(self, now):
         live = [r for r in self.robots.values() if r.available and r.status is not None]
@@ -766,7 +879,8 @@ class Coordinator(Node):
                 if not (c1[0] or c2[0]):
                     continue
                 head_on = abs(math.cos(sa.yaw - sb.yaw) + 1.0) < 0.3
-                pr, yl, rule = choose_priority(self.contender(a, b), self.contender(b, a))
+                pr, yl, rule = self.arbiter.decide(self.contender(a, b), self.contender(b, a),
+                                                   now)
                 cid = f'PATH:{pr}:{yl}'
                 kind = 'HEAD_ON' if head_on else 'PATH'
                 point = c1[2] or c2[2]
@@ -796,6 +910,14 @@ class Coordinator(Node):
                 cid = f'REAR:{r.id}:{o.id}'
                 if along < -0.5 and along > -(1.25 + self.cfg['rear_conflict_range'] + 1.2) \
                         and abs(side) < 1.8 and cid not in self.conflicts:
+                    # The pair has ONE decision. If an earlier conflict gave the priority to the
+                    # other robot (a path or a zone conflict a moment ago), the reversing robot
+                    # waits for it: it does not move anyway (rear STOP), and no robot is paused
+                    # for it. Without an earlier decision the reversing robot has the priority.
+                    earlier = self.arbiter.peek(r.id, o.id, now)
+                    if earlier is not None and earlier[0] == o.id:
+                        continue
+                    self.arbiter.override(r.id, o.id, 'reversing: its rear is blocked', now)
                     cf = Conflict(cid, 'REAR_BLOCKED', r.id, o.id, f'behind {r.id}', now,
                                   f'{r.id} is reversing and its rear LiDAR sees {o.id}',
                                   DeadlockMonitor())
@@ -859,6 +981,7 @@ class Coordinator(Node):
                                   f'({yl.id} rear {yl.status.rear_state})')
                     self.event(f'{cid}: {c.recovery}', warn=True)
                     c.priority, c.yielder = yl.id, pr.id
+                    self.arbiter.override(yl.id, pr.id, 'deadlock swap', now)
                     c.yielder_path = pa
                     c.resolution = f'{pr.id} waits; {yl.id} has right of way (deadlock swap)'
                     await self.yield_robot(pr, cid)

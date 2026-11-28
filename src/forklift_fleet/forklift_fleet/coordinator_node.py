@@ -502,8 +502,13 @@ class Coordinator(Node):
         try:
             # for example, the robot goes home: stop that first
             if r.nav is not None:
-                await r.nav[2].cancel_goal_async()
+                handle = r.nav[2]
+                # The handle is None while the goal waits for its acceptance (send_nav). A
+                # cleared r.nav makes the late acceptance cancel the goal (a crash here stopped
+                # the coordinator in the racks mission).
                 r.nav = None
+                if handle is not None:
+                    await handle.cancel_goal_async()
             for attempt in range(self.cfg['ack_retries'] + 1):
                 if not r.run.wait_for_server(timeout_sec=0.0):
                     await self.sleep(min(2.0, self.cfg['ack_timeout']))

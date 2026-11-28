@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<!-- scripts/generate_load_models.py made this file from the mission config. Do not edit it. QR payload: BOX_E:RACK_E_LOW -->
+<!-- scripts/generate_load_models.py made this file from the mission config. Do not edit it. QR payload: BOX_E:SHELF_02 -->
 <sdf version="1.10">
   <model name="qr_load_box_e">
     <static>false</static>
@@ -161,7 +161,7 @@
         <geometry>
           <plane>
             <normal>1 0 0</normal>
-            <size>0.39600 0.39600</size>
+            <size>0.41429 0.41429</size>
           </plane>
         </geometry>
         <material>

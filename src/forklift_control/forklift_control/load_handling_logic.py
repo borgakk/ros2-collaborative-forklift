@@ -235,5 +235,21 @@ def fork_heights(load, surface_height, fork_min_height, fork_thickness, insert_f
         release=release_top - fork_min_height)
 
 
+def choose_detection(candidates, expected_box_id=None):
+    """
+    Return the (detection, lateral) pair of the load that the robot must handle.
+
+    candidates: list of (detection, lateral offset in the base frame) for loads that are
+    ahead. The expected box wins (two loads one above the other have the same lateral
+    offset, for example on a rack). Without the expected box, the nearest to the
+    centre line wins. Return None if there is no candidate.
+    """
+    if not candidates:
+        return None
+    mine = [c for c in candidates if expected_box_id and getattr(c[0], 'box_id', '') ==
+            expected_box_id and getattr(c[0], 'valid', False)]
+    return min(mine or candidates, key=lambda c: abs(c[1]))
+
+
 def load_supported(estimated_kg, expected_kg, low_fraction, high_fraction):
     return low_fraction * expected_kg <= estimated_kg <= high_fraction * expected_kg

@@ -20,7 +20,8 @@ import math
 import signal
 
 from forklift_control.load_handling_logic import (approach_command, ApproachGains,
-                                                  docking_pose, fork_heights, holonomic_command,
+                                                  choose_detection, docking_pose, fork_heights,
+                                                  holonomic_command,
                                                   is_aligned, line_errors, load_pose_from_qr,
                                                   load_supported, nominal_load_in_base,
                                                   placement_poses, plausible_load_in_base,
@@ -388,7 +389,16 @@ class LoadHandler(Node):
                                          Time.from_msg(det.header.stamp),
                                          timeout=Duration(seconds=0.0))
         except TransformException:
-            return None
+            # The camera is on the fork carriage: its transform depends on the lift joint state.
+            # Under a heavy load that state can be older than the image. If the forks do not
+            # move, the latest transform is the transform at the image time.
+            if self.fork is None or self.fork.moving:
+                return None
+            try:
+                t = self.tf.lookup_transform(frame, det.header.frame_id, Time())
+            except TransformException:
+                return None
+            self.seen['latest_transform'] += 1
         r_frame_cam = quat_to_matrix(t.transform.rotation)
         tr = t.transform.translation
         p = det.pose.position
@@ -397,9 +407,13 @@ class LoadHandler(Node):
         return load_pose_from_qr(q[0], q[1], math.atan2(normal[1], normal[0]),
                                  self.mission.load.qr_center[0])
 
-    def front_detection(self, msg):
-        """Return the detection of the load in front of the robot (smallest |lateral| in base)."""
-        best, best_lat = None, None
+    def front_detection(self, msg, expected_box_id=None):
+        """
+        Return the detection of the load in front of the robot.
+
+        The expected box wins; otherwise the load with the smallest |lateral| in the base frame.
+        """
+        candidates = []
         for det in msg.detections:
             if not det.pose_valid:
                 self.seen['no_pose'] += 1
@@ -411,9 +425,9 @@ class LoadHandler(Node):
             if load.x <= 0:
                 self.seen['behind'] += 1
                 continue
-            if best is None or abs(load.y) < best_lat:
-                best, best_lat = det, abs(load.y)
-        return best
+            candidates.append((det, load.y))
+        chosen = choose_detection(candidates, expected_box_id)
+        return chosen[0] if chosen else None
 
     async def identify(self, box, goal_handle):
         """Collect detections of the box in front. Return its robust load pose in odom."""
@@ -428,7 +442,7 @@ class LoadHandler(Node):
                 self.seen['detections'] += len(msg.detections)
                 if any(not d.valid and d.payload == '' for d in msg.detections):
                     unreadable = True
-                det = self.front_detection(msg)
+                det = self.front_detection(msg, box.box_id)
                 if det is not None:
                     if not det.valid:
                         other = f'invalid code {det.payload!r} ({det.rejection_reason})'
@@ -457,7 +471,7 @@ class LoadHandler(Node):
         msg, self.detections = self.detections, None
         if msg is None:
             return
-        det = self.front_detection(msg)
+        det = self.front_detection(msg, box.box_id)
         if det is not None and det.valid and det.box_id == box.box_id:
             load = self.detection_to_load(det, self.odom_frame)
             if load is not None:

@@ -49,7 +49,7 @@ unassignable for the Mecanum robot without any extra rule. Tests: `test_fleet_co
 | Box | From | To | Who |
 |---|---|---|---|
 | BOX_D | PICK_01 | `RACK_W_HIGH` | high-lift only |
-| BOX_E | PICK_02 | `RACK_E_LOW` | both |
+| BOX_E | PICK_02 | `SHELF_02` | both |
 | BOX_F | PICK_03 | `RACK_W_LOW` | both |
 
 ```bash
@@ -62,26 +62,40 @@ the launch use it). The QR payload of a box contains its destination, thus the v
 box ids and its own Gazebo load models (`qr_load_box_d..f`, made by
 `scripts/generate_load_models.py`, which now covers all variants).
 
-## What is different on the upper deck
+## The camera and the upper deck
 
-* **No camera check of the placement.** The camera is at 2.0 m and looks 40° down. From the
-  staging pose the QR code of a load on the upper deck (z = 1.70 m) is above the top of the image
-  (the camera sees codes from 0 to about 1.0 m height). `camera_verify: false` in the destination
-  skips that step. What remains: the LiDAR face check before the insertion, the lift effort after
-  the release (the load stays) and after the retraction (the load does not come back). The
-  placement error is `NaN` (nobody measured it). The ground truth of the simulator measures it in
-  the experiments.
-* **Pickups from a rack are not possible yet.** All boxes start on the floor (`PICK_01..03`).
-  The next step needs a camera that sees the upper deck (the QR code of a load at 1.70 m is out of
-  the view of the fixed camera), and the pickup skill needs the deck height.
-* **`RACK_E_HIGH` is not usable while the Mecanum robot is parked.** Its staging pose (5.2, 2.72)
-  is 2.7 m north of the home of the Mecanum robot (5.0, 0.0). The high-lift robot comes from the
-  pickup row and its route passes the side of the parked robot. The collision monitor (footprint
-  with the long forks) stops it there for about 90 s, then the placement skill times out in
-  `align` (two runs: with all three boxes, and with `BOX_F` alone). `RACK_E_LOW` works with the
-  Mecanum robot because it starts at its home. The same would hold for a robot that must reach
-  the west rack while the other robot is parked at (-6, 0). Possible fixes: other home positions,
-  or a coordinator that asks the parked robot to move.
+* **The camera is on the fork carriage** (`sensors.camera.on_lift: true`, `forklift_params.yaml`).
+  With the lift down it is where the old fixed camera was (2.0 m, 40° down). It rises with the
+  forks. A load on the forks, or on a deck at the fork height, is therefore always in the same
+  place of the image: the QR code of a load at 1.70 m is seen as well as one on the floor
+  (the fixed camera could not see it: from the staging pose it was above the top of the image).
+  Floor pickups are unchanged (the forks are at the insertion height, 0.02 m).
+* **Verification order.** On a deck above 0.35 m (`verify_raised_above`) the camera checks the
+  load *before* the forks go down. If they went down first, the camera would go down with them and
+  the code would leave the image. On a lower deck the forks go down while the camera collects
+  detections, as before. `camera_verify: false` (a destination option) still skips the check, with
+  `NaN` errors; no destination uses it now.
+* **Two codes in the image.** A load on the lower deck of the same rack is also in the image.
+  The OpenCV locator often finds *no* symbol when two are in the view (the load on the upper deck
+  was placed correctly but the check failed in 4 of 7 runs). Two fixes: the detector searches two
+  overlapping horizontal bands when the full image gives nothing (`_locate_in_bands`,
+  about 13 ms more for an image without a code), and the load handler prefers the expected box
+  among the detections (`choose_detection`; two loads one above the other have the same lateral
+  offset).
+* **Pickups from a rack are not possible yet.** All boxes start on the floor (`PICK_01..03`). The
+  pickup skill needs the deck height of the pickup place (insertion height, the lift after the
+  insertion, the lowering after the retraction, the LiDAR face check of the platform).
+* **The east rack is not used by the racks mission.** The staging pose of `RACK_E_*` (5.2, 2.72) is
+  2.7 m north of the home of the Mecanum robot (5.0, 0.0). A robot that comes from the pickup row
+  passes the side of the parked robot, the collision monitor (footprint with the long forks)
+  stops it for about 90 s, and the placement skill times out in `align` (seen with the high-lift
+  robot, twice). The allocator does not know this: it gave `BOX_E` to the high-lift robot in some
+  runs. Therefore `BOX_E` goes to `SHELF_02`. The same would hold for a robot that must reach the
+  west rack while the other robot is parked at (-6, 0). Possible fixes: other home positions, or
+  a coordinator that asks the parked robot to move, or an allocator cost for the crossing.
+* **Two robots at one staging pose.** `BOX_D` (upper) and `BOX_F` (lower) use the same rack, thus
+  the same staging pose. The zone reservation of the coordinator serializes them (runs with up to
+  15 conflicts, all resolved; the slowest run took 273 s instead of 149 s).
 
 ## The map
 
@@ -89,17 +103,21 @@ box ids and its own Gazebo load models (`qr_load_box_d..f`, made by
 face and sides, inside unknown like the shelves) is drawn into the image. Run
 `scripts/build_map.py` to replace it with a scan of the real world.
 
-## Results (Gazebo, 2026-11-26, one run, ground truth of the simulator)
+## Results (Gazebo, 2026-11-28, three runs, ground truth of the simulator)
 
-`mission:=racks`: **3/3 boxes delivered in 145 s** (4 conflicts, all resolved).
+`mission:=racks` with the detector fix: **3/3 boxes delivered in each run** (149 s, 273 s,
+170 s; 4, 15 and 4 conflicts, all resolved; no coordinator crash, no camera failure).
 
-| Box | Destination | Robot | Error (x, y) | Distance | Height of the pallet bottom |
-|---|---|---|---|---|---|
-| BOX_D | `RACK_W_HIGH` | forklift_1 (high-lift) | +2.3, +5.2 cm | 5.7 cm | 1.300 m |
-| BOX_E | `RACK_E_LOW` | forklift_2 (Mecanum) | +7.7, −1.4 cm | 7.8 cm | 0.300 m |
-| BOX_F | `RACK_W_LOW` | forklift_2 (Mecanum) | +3.0, −4.4 cm | 5.4 cm | 0.300 m |
+| Box | Destination | Robot | Distance to the target (3 runs) | Height of the pallet bottom |
+|---|---|---|---|---|
+| BOX_D | `RACK_W_HIGH` | forklift_1 (high-lift) | 3.6, 4.1, 7.9 cm | 1.300 m |
+| BOX_E | `SHELF_02` | either | 3.4, 3.2, 2.6 cm | 0.250 m |
+| BOX_F | `RACK_W_LOW` | forklift_2 (Mecanum) | 4.7, 8.0, 6.0 cm | 0.300 m |
 
-The allocator gave `BOX_D` to the high-lift robot (the only one that reaches 1.42 m) and the
-other two boxes to the Mecanum robot. The camera check was done for the lower decks (3 and 8 cm)
-and skipped for the upper deck. The errors are about the same as on the shelves (about 5 cm). One
-run only: no statistics yet.
+The allocator gave `BOX_D` to the high-lift robot (the only one that reaches 1.42 m). The camera
+checks the upper deck now (the placement error of the task is a number, not `NaN`). The errors are
+about the same as on the shelves (about 5 cm). Before the fixes, two other failures showed in the
+runs: the coordinator crashed once (`None` navigation goal handle in `dispatch`, fixed) and the
+camera check of the upper deck failed in 4 of 7 runs (two codes in the image, fixed). One more failure was seen once and not investigated: the pickup of `BOX_D` stopped with `REAR_BLOCKED` (the rear LiDAR saw the other robot). The 273 s run
+is slow because of conflicts at the shared west rack (one rack, one staging pose, two robots).
+Three runs are not statistics.

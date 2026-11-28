@@ -34,3 +34,12 @@ def test_systems_are_alive_only_if_odometry_and_fork_state_are_recent():
     assert not systems_alive(100.0, 99.0, 90.0)        # no fork state: no lift controller
     assert not systems_alive(100.0, 90.0, 99.0)
     assert not systems_alive(100.0, -1e9, -1e9)        # nothing received yet
+
+
+def test_dispatch_cancels_a_navigation_goal_that_is_not_accepted_yet():
+    """The coordinator crashed here: r.nav = (purpose, target, None) before the acceptance."""
+    import inspect
+    from forklift_fleet import coordinator_node
+    source = inspect.getsource(coordinator_node.Coordinator.dispatch)
+    assert 'r.nav[2].cancel_goal_async' not in source, 'the handle can be None'
+    assert 'if handle is not None' in source

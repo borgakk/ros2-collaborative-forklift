@@ -190,3 +190,38 @@ def test_confidence_behaviour():
     assert confidence(80, 0.2, True) > confidence(30, 0.2, True)
     assert confidence(80, 0.2, True) > confidence(80, 3.0, True)
     assert 0.0 <= confidence(500, 0.0, True) <= 1.0
+
+
+# --------------------------------------------------- two symbols one above the other (racks)
+
+class _BandLocator:
+    """Stand-in for cv2.QRCodeDetector: finds nothing in the full image, a symbol in a band."""
+
+    def __init__(self, hits):
+        self.hits, self.bands = hits, 0               # hits: band number (1, 2) -> corners
+
+    def detectMulti(self, img):                       # noqa: N802 (OpenCV name)
+        return False, None
+
+    def detect(self, img):
+        import numpy as np
+        if img.shape[0] == 720:
+            return False, None
+        self.bands += 1
+        quad = self.hits.get(self.bands)
+        return (True, np.float32(quad).reshape(1, 4, 2)) if quad else (False, None)
+
+
+def test_the_band_search_finds_a_symbol_when_the_locator_fails_on_the_full_image():
+    """The OpenCV locator finds nothing if two loads are in the view; each band has one."""
+    import numpy as np
+    from forklift_perception.qr_detection import QrDetector
+    square = [[10, 10], [60, 10], [60, 60], [10, 60]]
+    for band, offset in ((1, 0), (2, int(0.38 * 720))):
+        detector = QrDetector()
+        detector.detector = _BandLocator({band: square})
+        quads = detector._locate(np.zeros((720, 1280), np.uint8))
+        assert len(quads) == 1
+        np.testing.assert_allclose(quads[0][0], [10, 10 + offset])      # the band offset is added
+    detector.detector = _BandLocator({})
+    assert detector._locate(np.zeros((720, 1280), np.uint8)) == []      # nothing anywhere

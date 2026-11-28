@@ -172,7 +172,7 @@ def test_the_racks_mission_extends_the_default_mission():
     racks, default = load_mission(RACKS_FILE), load_mission(MISSION_FILE)
     assert racks.box_ids == ('BOX_D', 'BOX_E', 'BOX_F')
     assert [b.payload for b in racks.boxes] == [
-        'BOX_D:RACK_W_HIGH', 'BOX_E:RACK_E_LOW', 'BOX_F:RACK_W_LOW']
+        'BOX_D:RACK_W_HIGH', 'BOX_E:SHELF_02', 'BOX_F:RACK_W_LOW']
     assert racks.destinations == default.destinations and racks.pickups == default.pickups
     assert racks.load == default.load and racks.home == default.home
     assert racks.staging_gap == default.staging_gap

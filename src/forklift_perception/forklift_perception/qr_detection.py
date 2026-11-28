@@ -69,7 +69,26 @@ class QrDetector:
         ok, points = self.detector.detect(gray)
         if ok and points is not None:
             return [points.reshape(4, 2).astype(np.float32)]
-        return []
+        return self._locate_in_bands(gray)
+
+    def _locate_in_bands(self, gray):
+        """
+        Search two overlapping horizontal bands (the upper and the lower part of the image).
+
+        The OpenCV locator often finds nothing if two symbols are in the image, for example
+        the loads on two levels of a rack (one above the other). Each symbol is found alone in
+        its band. The corners are in image coordinates.
+        """
+        h = gray.shape[0]
+        found = []
+        for y0, y1 in ((0, int(0.62 * h)), (int(0.38 * h), h)):
+            try:
+                ok, points = self.detector.detect(gray[y0:y1])
+            except cv2.error:
+                continue
+            if ok and points is not None:
+                found.append(points.reshape(4, 2).astype(np.float32) + np.float32([0, y0]))
+        return found
 
     def _decode_crop(self, gray, cand):
         """Decode one symbol from a crop around it. Correct the corners from the crop result."""

@@ -5,14 +5,15 @@
 #
 # Start: ros2 launch forklift_bringup multi_sim.launch.py mission:=racks start_mission:=true
 #
-# BOX_D goes to the upper level of the west rack: only the high-lift robot can do it. BOX_E and
-# BOX_F go to lower levels (east and west): both robots can do them.
+# BOX_D goes to the upper level of the west rack: only the high-lift robot can do it. BOX_F goes
+# to the lower level of the same rack and BOX_E to a floor shelf: both robots can do them.
 #
-# RACK_E_HIGH is not used here: the route of the high-lift robot to the east rack passes the
-# home of the Mecanum robot (5, 0). The collision monitor stops the robot there (docs/racks.md).
+# The east rack is not used here: a robot that comes from the pickup row has to pass the home of
+# the other robot (the Mecanum robot parks at (5, 0)) and the collision monitor stops it there.
+# The allocator does not know this and gives the box to a robot at random (docs/racks.md).
 extends: warehouse_mission.yaml
 
 boxes:
   - {id: BOX_D, destination: RACK_W_HIGH, pickup: PICK_01}
-  - {id: BOX_E, destination: RACK_E_LOW, pickup: PICK_02}
+  - {id: BOX_E, destination: SHELF_02, pickup: PICK_02}
   - {id: BOX_F, destination: RACK_W_LOW, pickup: PICK_03}

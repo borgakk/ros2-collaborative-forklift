@@ -273,3 +273,27 @@ def test_tip_swing_of_the_old_steering_law_exceeds_the_pocket_clearance():
     tip_offset = 1.38
     swing = tip_offset * math.tan(math.atan(5.0 * 0.018))
     assert swing > 0.10 - 0.03          # nearly all of the clearance (alignment error 3 cm)
+
+
+# ------------------------------------------------------- choose_detection (two loads on a rack)
+
+class _Det:
+    def __init__(self, box_id, valid=True):
+        self.box_id, self.valid = box_id, valid
+
+
+def test_choose_detection_prefers_the_expected_box_over_the_nearest_one():
+    from forklift_control.load_handling_logic import choose_detection
+    upper, lower = _Det('BOX_D'), _Det('BOX_F')
+    # the lower pallet is 1 cm nearer to the centre line, but the robot works on BOX_D
+    assert choose_detection([(lower, 0.00), (upper, 0.01)], 'BOX_D')[0] is upper
+    # without the expected box in the list, the nearest wins (the identity check then fails)
+    assert choose_detection([(lower, 0.30), (_Det('BOX_X'), 0.05)], 'BOX_D')[0].box_id == 'BOX_X'
+    assert choose_detection([(lower, 0.30), (upper, 0.05)])[0] is upper
+    assert choose_detection([], 'BOX_D') is None
+
+
+def test_choose_detection_ignores_an_invalid_code_of_the_expected_box():
+    from forklift_control.load_handling_logic import choose_detection
+    bad, other = _Det('BOX_D', valid=False), _Det('BOX_F')
+    assert choose_detection([(bad, 0.0), (other, 0.1)], 'BOX_D')[0] is bad   # nearest, not a match

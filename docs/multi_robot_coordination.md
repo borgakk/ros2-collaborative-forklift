@@ -302,6 +302,12 @@ and 147.2 s, `racks_east` (the east rack next to the parked Mecanum robot): 130.
 "stuck" detection of the working robot: 4 of 5 runs, the failed run was a placement check
 (`PLACEMENT_NOT_VERIFIED`, 15 cm / 9 deg off on SHELF_01), not traffic.
 
+**The drive home after the last task has a limit (`home_budget`, 90 s).** The mission ended only
+when all robots were home. In one `racks` run a robot lost its localization on the way home, the
+other robot could not pass it, and the mission waited until the 600 s timeout although all boxes
+were delivered. Now the mission is complete 90 s after the last task even if a robot is not
+home (a warning names the robot). A normal drive home takes 15 to 30 s.
+
 What was tried before and did not work (Gazebo, `racks_pick`, 3 runs each; the changes are in
 `git stash`): a deadlock only while the yielding robot stands on the path (5-8 s instead of 40 s):
 210 s, 387 s and one run without a result; an idle robot that does not drive home while a robot

@@ -73,4 +73,5 @@ fleet_coordinator:
     rear_wait_before_move: 8.0     # then the coordinator sends the robot behind to its waiting location
     # --- parking ---
     home_tolerance: 0.25           # m, "at home" from the estimate of the robot (Nav2: 8 cm on success)
+    home_budget: 90.0              # s: after the last task, the mission waits at most this long for the robots to be home
     home_attempts: 3               # number of times to try again a failed home navigation

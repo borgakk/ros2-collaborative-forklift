@@ -134,7 +134,8 @@ class Coordinator(Node):
             ('deadlock_min_progress', 0.3), ('backoff_distance', 1.0),
             ('escalate_after', 180.0), ('rear_conflict_range', 3.0),
             ('rear_wait_before_move', 8.0), ('home_tolerance', 0.25),
-            ('home_attempts', 3), ('failure_cooldown', 10.0), ('priority_hold', 8.0),
+            ('home_attempts', 3), ('home_budget', 90.0), ('failure_cooldown', 10.0),
+            ('priority_hold', 8.0),
             ('pullover_clearance', 1.8), ('pullover_corridor', 3.2),
             ('pullover_max_distance', 14.0),
             ('home_wait_radius', 8.0), ('pullover_cooldown', 5.0),
@@ -301,6 +302,7 @@ class Coordinator(Node):
                                      self.cfg['max_task_attempts'], clock=self.now)
         self.fleet_state, self.failure_reason = 'RUNNING', ''
         started = self.now()
+        finished_at = None              # when all tasks were done (the robots drive home then)
         self.event(f'fleet mission started: {", ".join(b.box_id for b in boxes)}')
         while True:
             if goal_handle is not None and goal_handle.is_cancel_requested:
@@ -317,7 +319,14 @@ class Coordinator(Node):
             await self.pull_over_idle(now)
             await self.resolve_conflicts(now)
             self.dispatch_idle(now)
-            if self.registry.finished() and self.everyone_home():
+            if self.registry.finished():
+                finished_at = finished_at if finished_at is not None else now
+            if self.registry.finished() and (
+                    self.everyone_home() or now - finished_at > self.cfg['home_budget']):
+                if not self.everyone_home():
+                    away = ', '.join(r.id for r in self.robots.values() if not self.home(r))
+                    self.event(f'the mission is finished, but not every robot is home after '
+                               f'{self.cfg["home_budget"]:.0f} s: {away}', warn=True)
                 self.fleet_state = ('MISSION_COMPLETE' if self.registry.all_delivered()
                                     else 'MISSION_FAILED')
                 if self.fleet_state == 'MISSION_FAILED':

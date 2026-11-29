@@ -164,6 +164,14 @@ or a last QR measurement nearer to the pallet.
   (`pickup` or `place:<destination>`) when a navigation starts. The load handler moves the forks
   to the insertion or placement height. The skill skips its lift goal if the forks are there.
 * **The forks go down while the camera verifies the placement** (after the retract).
+* **The retract after a placement drives straight (`retract_straight`, 1.0 m).** The controller
+  steered towards the staging line while the forks were still in the pallet. A 3 to 6 degree turn
+  swings the fork tips (1 m) by 5 to 10 cm, and the pocket has 5 cm on the outer side: a fork
+  pushed the stringer and the pallet turned by 2 to 6 degrees and moved by 2 cm (Gazebo ground
+  truth of the load and the odometry of the robot, 4 runs: the pallet had the right yaw until the
+  retract started, the robot turn and the pallet turn were equal). One run had 9.2 degrees (the
+  tolerance is 8) and the mission stopped with `PLACEMENT_NOT_VERIFIED`. Now the robot goes
+  straight back for the first metre: the rotation of the pallet is 0.0 degrees in 4 of 4 runs.
 * **Nav2 staging tolerance** 0.15 m / 0.15 rad (was 0.08 / 0.06): the camera approach corrects the rest.
 * **Pocket entrance at 0.15 m/s.** With 0.25 m/s from the start, the forks pushed a pallet by
   12–23 cm in some runs (real pose from Gazebo). The entry zone is the tip gap + 0.20 m.

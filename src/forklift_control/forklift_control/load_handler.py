@@ -82,6 +82,7 @@ class LoadHandler(Node):
         self.transport_clearance = p('transport_clearance', 0.18)
         self.place_clearance = p('place_clearance', 0.05)
         self.release_gap = p('release_gap', 0.05)
+        self.retract_straight = p('retract_straight', 1.0)
         # Above this deck height the camera checks the load before the forks go down (the
         # camera is on the carriage: lowering first would take the QR code out of its view).
         self.verify_raised_above = p('verify_raised_above', 0.35)
@@ -479,8 +480,14 @@ class LoadHandler(Node):
                 target.add(load)
 
     async def drive_to(self, goal_handle, phase, target_fn, gains, reverse=False,
-                       stall_check=False, timeout=None):
-        """Follow the line to the pose from target_fn() (odom frame) until the robot gets to it."""
+                       stall_check=False, timeout=None, straight_for=0.0):
+        """
+        Follow the line to the pose from target_fn() (odom frame) until the robot gets to it.
+
+        straight_for: for this distance from the start the robot drives straight (no turning and
+        no sideways motion). The forks are in the pallet then: a turn of 3 degrees swings the
+        fork tips by 5 cm and they push the pallet (it turned by 4 degrees and moved by 2 cm).
+        """
         start = self.pose_in(self.odom_frame)
         if start is None:
             raise HandlingFailure('LOCALIZATION_UNAVAILABLE', 'no odom -> base_footprint')
@@ -501,6 +508,8 @@ class LoadHandler(Node):
                 v, vy, w = holonomic_command(err, gains, reverse, dist - err.remaining)
             else:
                 (v, w), vy = approach_command(err, gains, reverse, dist - err.remaining), 0.0
+            if dist - err.remaining < straight_for:
+                w, vy = 0.0, 0.0
             rear = self.rear_state() if reverse else 'CLEAR'
             if rear in ('STOP', 'FAULT'):
                 # If an obstacle blocks the rear, wait (the safety filter holds the robot). Do not
@@ -903,7 +912,8 @@ class LoadHandler(Node):
             # platform face. Nav2 would then start in collision.
             staging = docking_pose(dest_load, self.staging_standoff())
             await self.drive_to(goal_handle, 'retract', lambda: staging, self.reverse_gains,
-                                reverse=True, stall_check=True)
+                                reverse=True, stall_check=True,
+                                straight_for=self.retract_straight)
             # The forks must come out with no load (the robot would pull a caught pallet).
             after_kg = await self.measure_load(self.measure_time)
             if after_kg > self.release_max_kg:

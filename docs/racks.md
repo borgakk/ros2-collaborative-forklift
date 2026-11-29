@@ -86,14 +86,16 @@ box ids and its own Gazebo load models (`qr_load_box_d..f`, made by
   offset). A `cv2.error` of the single-symbol locator (convexHull) was not caught and stopped the
   `qr_detector` node: it is caught now.
 * **Pickups from a rack work** (mission `racks_pick`, below). See "Pickup from a deck".
-* **The east rack is not used by the racks mission.** The staging pose of `RACK_E_*` (5.2, 2.72) is
-  2.7 m north of the home of the Mecanum robot (5.0, 0.0). A robot that comes from the pickup row
-  passes the side of the parked robot, the collision monitor (footprint with the long forks)
-  stops it for about 90 s, and the placement skill times out in `align` (seen with the high-lift
-  robot, twice). The allocator does not know this: it gave `BOX_E` to the high-lift robot in some
-  runs. Therefore `BOX_E` goes to `SHELF_02`. The same would hold for a robot that must reach the
-  west rack while the other robot is parked at (-6, 0). Possible fixes: other home positions, or
-  a coordinator that asks the parked robot to move, or an allocator cost for the crossing.
+* **The east rack works since the robots make way (mission `racks_east`).** The staging pose of
+  `RACK_E_*` (5.2, 2.72) is 2.7 m north of the home of the Mecanum robot (5.0, 0.0). Before, a
+  robot that came from the pickup row had to pass the side of the parked robot, the collision
+  monitor (footprint with the long forks) stopped it for about 90 s, and the placement skill timed
+  out in `align` (seen with the high-lift robot, twice). The parked robot has no task and stands
+  in the way: it now goes to a free place beside the way (`docs/multi_robot_coordination.md`,
+  "Make way"). `racks_east` (BOX_J to the upper deck, BOX_K to the lower deck, BOX_L to a shelf):
+  3 of 3 runs, 130.5 to 138.2 s, one conflict and one pull over per run, no deadlock. The same
+  holds for a robot that must reach the west rack while the other robot is parked at (-6, 0).
+  The racks mission (`BOX_E` to `SHELF_02`) did not change.
 * **Two robots at one rack.** The two decks of a rack have one staging pose and one zone
   (`build_zones`). The coordinator gives a second task that needs the same zone to the second
   robot only when the first robot has finished at it (`zone_busy`). `BOX_D` (upper deck) and

@@ -8,9 +8,7 @@
 # BOX_D goes to the upper level of the west rack: only the high-lift robot can do it. BOX_F goes
 # to the lower level of the same rack and BOX_E to a floor shelf: both robots can do them.
 #
-# The east rack is not used here: a robot that comes from the pickup row has to pass the home of
-# the other robot (the Mecanum robot parks at (5, 0)) and the collision monitor stops it there.
-# The allocator does not know this and gives the box to a robot at random (docs/racks.md).
+# The east rack is in the variant racks_east (a robot passes the parked robot there).
 extends: warehouse_mission.yaml
 
 boxes:

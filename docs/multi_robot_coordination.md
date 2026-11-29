@@ -297,10 +297,10 @@ Result (Gazebo, headless, `scripts/run_experiments.py`, rule for an idle robot a
 `racks_pick` (both robots work at the west rack at the same time), before: 183-266 s with
 take-overs and timeouts; with the pull over, 4 of 4 runs delivered all boxes in 138.5-141.1 s
 (mean 139.4, std 1.0), 2 conflicts and 2-3 pull overs per run, **no deadlock**. `racks`: 146.3 s
-and 147.2 s, `default`: 117.1 s (one pull over, no loss of time). An earlier version with a
+and 147.2 s, `racks_east` (the east rack next to the parked Mecanum robot): 130.5-138.2 s, 3 of 3,
+`default`: 117.1 s (one pull over, no loss of time). An earlier version with a
 "stuck" detection of the working robot: 4 of 5 runs, the failed run was a placement check
-(`PLACEMENT_NOT_VERIFIED`, 15 cm / 9 deg off on SHELF_01), not traffic. The east rack with a
-parked Mecanum robot is still the hard case.
+(`PLACEMENT_NOT_VERIFIED`, 15 cm / 9 deg off on SHELF_01), not traffic.
 
 What was tried before and did not work (Gazebo, `racks_pick`, 3 runs each; the changes are in
 `git stash`): a deadlock only while the yielding robot stands on the path (5-8 s instead of 40 s):

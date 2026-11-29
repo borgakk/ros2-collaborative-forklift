@@ -262,6 +262,31 @@ Tested with taklit robots (`test_fleet_reroute.py`: a robot goes around and is n
 a robot that finds no route waits and goes on later). In Gazebo it was not triggered yet in the
 `racks_pick` runs (the distance limit), the fallback works.
 
+**Open problem: two robots in one aisle (what was tried, 2026-11-30).** After a zone wait, or when
+a robot has finished its task and drives home, it can meet the robot that works in the same
+aisle (in the `racks_pick` mission: the robot that placed a box at `SHELF_01` drives home, the
+other robot drives to the west rack). The robots wait for each other: the deadlock monitor
+(`deadlock_timeout` 40 s) acts after 40 s, and several steps (back up, swap, escalate) take
+minutes. `racks_pick` took 183-204 s in some checks and 224-266 s in others (three runs each).
+Two changes were tried in Gazebo and made it worse. They are not in the code (they are in
+`git stash`, "experiment: cause-based deadlock + idle robots wait"):
+
+| Try | What | Result (`racks_pick`, 3 runs) |
+|---|---|---|
+| Deadlock from the cause | A deadlock only while the yielding robot stands on the path of the priority robot, the priority robot wants to move (not `PICKING`/`PLACING`) and does not move; 5-8 s instead of 40 s | 210 s, 387 s, one run without a result in 600 s; a robot that stands because of its own work was counted as stuck (fixed by the second condition in the second try) |
+| An idle robot does not drive home while a different robot works within 8 m | no crossing of the aisle | 328 s, 359 s, one run without a result in 600 s; the baseline mission 126.5 s (116.8 s before). The idle robot stood at the staging pose of its last place, in the aisle. Nav2 of the working robot needed 400 s for 5 m and then read the wrong QR code |
+
+One real bug was found on the way (not fixed, because it was in the stash): when a path
+conflict becomes `DEADLOCK`, `detect_conflicts` does not count `DEADLOCK` as an open conflict of the
+pair (it checks `PATH` and `HEAD_ON`). A second conflict with the opposite priority is created
+for the same pair, and the two conflicts work against each other (the 40 s timers hide it).
+
+What the data says: the robots are not stuck because of a timer. Two robots with long forks
+(circumscribed radius 1.44 m, plus the inflation of 1.2 m of the costmap) block each other in
+the aisle, and Nav2 finds no way. A shorter timer or a parking robot do not change this. A real
+solution has to give the waiting robot **a place to go** that is out of the aisle (a waiting
+spot beside the work area, not the home across the aisle), or to plan the two routes together.
+
 **Places at one position are one zone (`build_zones`).** The lower and the upper deck of a rack
 have the same staging pose. Their zones had different ids, thus two robots could work at the
 two decks and drive to the same staging pose at the same time. Now a place at the position of an

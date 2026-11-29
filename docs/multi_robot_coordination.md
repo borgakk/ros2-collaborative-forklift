@@ -283,7 +283,7 @@ When it is used (`coordinator_node.py`):
 | Situation | Reaction |
 |---|---|
 | The robot that gives way in a path conflict stands in the way of the priority robot (`make_way`) | it goes beside the way, the priority robot passes, then the robot continues its work from there (its pull over is stopped, `end_pullover`). A robot that is not in the way waits where it stands. |
-| A robot without a task stands in the way of a robot that is stuck (it navigates and moved less than 0.4 m in 6 s, `pull_over_idle`) | it goes beside the way |
+| A robot without a task stands within 3.2 m of the way of a robot that works (its Nav2 plan, or the line to its place), `pull_over_idle` | it goes beside the way at once, before the working robot has to stop. No timer, and the working robot does not need to be stuck |
 | A robot without a task stands in a zone and a robot waits for the zone | it goes beside the way at once, and the wait ends when it has left the zone (not when its task was delivered, the robots met in the shelf before) |
 | A robot without a task wants to drive home, and the way home passes a working robot or its zone (`busy_robot_near`) | it waits where it is (a free place if it was in the way), the drive home would cross the way |
 
@@ -293,14 +293,14 @@ pull over. If there is no free place (a narrow aisle: tested), the robot waits a
 `pullover: false` switches it off. This is also the mechanism for people: the "path" is
 where a person walks, the robot goes to a place that is far from it.
 
-Result (Gazebo, headless, `scripts/run_experiments.py`): `racks_pick` (both robots work at
-the west rack at the same time), before: 183-266 s with take-overs and timeouts; with the pull
-over, 8 runs: 140.2-142.2 s (3 runs) and 138.0-157.1 s (5 runs, 4 delivered all boxes), 2
-conflicts per run, 1-2 pull overs per run, **no deadlock**. `racks`: 145.6 s and 194.6 s (the east
-rack with a parked Mecanum robot is still the hard case), `default`: 117.1 s, no conflict. The
-one failed run (run 5, 3 boxes, 2 delivered) was not a traffic failure: the forklift placed
-BOX_G on SHELF_01 and the check afterwards saw it 15 cm / 9 deg off (`PLACEMENT_NOT_VERIFIED`,
-the mission stops because it is unsafe to continue); the pull over came after that.
+Result (Gazebo, headless, `scripts/run_experiments.py`, rule for an idle robot as above):
+`racks_pick` (both robots work at the west rack at the same time), before: 183-266 s with
+take-overs and timeouts; with the pull over, 4 of 4 runs delivered all boxes in 138.5-141.1 s
+(mean 139.4, std 1.0), 2 conflicts and 2-3 pull overs per run, **no deadlock**. `racks`: 146.3 s
+and 147.2 s, `default`: 117.1 s (one pull over, no loss of time). An earlier version with a
+"stuck" detection of the working robot: 4 of 5 runs, the failed run was a placement check
+(`PLACEMENT_NOT_VERIFIED`, 15 cm / 9 deg off on SHELF_01), not traffic. The east rack with a
+parked Mecanum robot is still the hard case.
 
 What was tried before and did not work (Gazebo, `racks_pick`, 3 runs each; the changes are in
 `git stash`): a deadlock only while the yielding robot stands on the path (5-8 s instead of 40 s):

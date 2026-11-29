@@ -81,7 +81,6 @@ class Robot:
         self.nav_resend = None          # (purpose, target) to send again after a yield
         self.yields = set()             # conflict ids for which this robot yields
         self.paused = False
-        self.track = []                 # (t, (x, y)) of the last seconds, for `stuck`
         self.pullover_next = 0.0        # no new pull-over before this time (no thrashing)
         self.home_failures = 0          # home navigations that were not successful
         ns = f'/{robot_id}'
@@ -137,8 +136,8 @@ class Coordinator(Node):
             ('rear_wait_before_move', 8.0), ('home_tolerance', 0.25),
             ('home_attempts', 3), ('failure_cooldown', 10.0), ('priority_hold', 8.0),
             ('pullover_clearance', 1.8), ('pullover_corridor', 3.2),
-            ('pullover_max_distance', 14.0), ('stuck_window', 6.0),
-            ('stuck_move', 0.4), ('home_wait_radius', 8.0), ('pullover_cooldown', 5.0),
+            ('pullover_max_distance', 14.0),
+            ('home_wait_radius', 8.0), ('pullover_cooldown', 5.0),
             ('reroute_timeout', 6.0), ('keepout_spacing', 0.2), ('keepout_margin', 0.3),
             ('reroute_stop_distance', 2.2))}
         # A robot that must give way tries a route around the zone first (the zone is a keep-out
@@ -312,7 +311,6 @@ class Coordinator(Node):
                 break
             now = self.now()
             self.update_availability(now)
-            self.update_tracks(now)
             self.track_tasks()
             await self.manage_zones(now)
             await self.detect_conflicts(now)
@@ -533,20 +531,6 @@ class Coordinator(Node):
 
     # ------------------------------------------------------------------ pull over
 
-    def update_tracks(self, now):
-        for r in self.robots.values():
-            if r.pose is not None:
-                r.track.append((now, r.pose))
-                r.track = [(t, p) for t, p in r.track if now - t <= self.cfg['stuck_window']]
-
-    def stuck(self, r, now):
-        """Return True for a robot that navigates and moved < `stuck_move` m in the window."""
-        if r.status is None or not r.status.nav_active or len(r.track) < 2:
-            return False
-        if now - r.track[0][0] < 0.9 * self.cfg['stuck_window']:
-            return False
-        return max(math.dist(r.track[0][1], p) for _, p in r.track) < self.cfg['stuck_move']
-
     def busy_robot_near(self, r):
         """
         Return True if driving home would cross the work of a different robot.
@@ -634,7 +618,7 @@ class Coordinator(Node):
                 await handle.cancel_goal_async()
 
     async def pull_over_idle(self, now):
-        """Send a robot without a task away if it stands in the way of a robot that is stuck."""
+        """Send a robot without a task beside the way if it blocks a working robot."""
         if self.pullover_map is None:
             return
         # A robot without a task that stands in a zone, and a robot waits for the zone: it goes
@@ -646,10 +630,16 @@ class Coordinator(Node):
                     and b.status is not None and r.nav is None and not r.status.nav_active
                     and self.is_idle(r)):
                 self.send_pullover(r, b, [(p.x, p.y) for p in b.status.path_ahead])
+        # A robot without a task that stands in the way of a robot that works: it goes beside the
+        # way before the working robot has to stop or look for a way around it. No timer, and the
+        # working robot does not need to be stuck: only where it will drive and where the idle
+        # robot stands.
         for o in self.robots.values():
-            if not self.stuck(o, now):
+            if o.pose is None or o.status is None or self.is_idle(o):
                 continue
-            path = [(p.x, p.y) for p in o.status.path_ahead]
+            path = [(p.x, p.y) for p in o.status.path_ahead] or self.intended_points(o)
+            if not path:
+                continue
             for r in self.robots.values():
                 if (r is o or r.pose is None or r.nav is not None or r.status is None
                         or r.status.nav_active or not self.is_idle(r)):

@@ -49,6 +49,7 @@ def generate_test_description():
                                           'fleet.yaml']),
                     {'use_sim_time': False, 'heartbeat_timeout': 2.0, 'ack_timeout': 2.0,
                      'ack_retries': 1, 'reservation_ttl': 5.0, 'reroute_timeout': 4.0,
+                     'home_wait_radius': 0.0,
                      'record_dir': tempfile.mkdtemp(prefix='fleet_reroute_test_')}])
     return launch.LaunchDescription([coordinator, launch_testing.actions.ReadyToTest()])
 

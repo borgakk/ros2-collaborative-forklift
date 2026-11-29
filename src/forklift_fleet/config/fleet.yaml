@@ -56,6 +56,14 @@ fleet_coordinator:
     deadlock_window: 15.0
     deadlock_min_progress: 0.3
     backoff_distance: 1.0          # deadlock recovery: the yielding robot moves rearward (the rear LiDAR protects it)
+    pullover: true                 # a robot that is in the way goes to a free place beside the way (static map)
+    pullover_clearance: 1.8        # m of free space around the place (robot with forks: radius 1.44 m)
+    pullover_corridor: 3.2         # m between the place and the path of the other robot (two robots with forks pass)
+    pullover_max_distance: 14.0
+    stuck_window: 6.0              # s: a robot that navigates and moved less than stuck_move in this time is stuck
+    stuck_move: 0.4
+    pullover_cooldown: 5.0         # s: a robot gets a new pull-over place not more often than this
+    home_wait_radius: 8.0          # m: a robot without a task does not drive home while another robot works this near
     reroute: true                  # a robot that gives way at a zone tries a route around it first (keep-out area)
     reroute_timeout: 6.0           # s: if Nav2 finds no route around the zone in this time, the robot waits
     keepout_spacing: 0.2           # m between the points of a keep-out disc (smaller than a robot)

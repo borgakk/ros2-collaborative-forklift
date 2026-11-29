@@ -262,30 +262,54 @@ Tested with taklit robots (`test_fleet_reroute.py`: a robot goes around and is n
 a robot that finds no route waits and goes on later). In Gazebo it was not triggered yet in the
 `racks_pick` runs (the distance limit), the fallback works.
 
-**Open problem: two robots in one aisle (what was tried, 2026-11-30).** After a zone wait, or when
-a robot has finished its task and drives home, it can meet the robot that works in the same
-aisle (in the `racks_pick` mission: the robot that placed a box at `SHELF_01` drives home, the
-other robot drives to the west rack). The robots wait for each other: the deadlock monitor
-(`deadlock_timeout` 40 s) acts after 40 s, and several steps (back up, swap, escalate) take
-minutes. `racks_pick` took 183-204 s in some checks and 224-266 s in others (three runs each).
-Two changes were tried in Gazebo and made it worse. They are not in the code (they are in
-`git stash`, "experiment: cause-based deadlock + idle robots wait"):
+**Make way: a robot that is in the way goes beside the way (`pullover.py`).** Two robots with long
+forks (circumscribed radius 1.44 m, plus 1.2 m of costmap inflation) block each other in an
+aisle. A shorter deadlock timer does not help (tried: it made it worse), a robot that stands
+in the aisle blocks, and a robot that only waits in the way of another robot blocks it. The
+robot that is in the way must **move out of the way**:
 
-| Try | What | Result (`racks_pick`, 3 runs) |
-|---|---|---|
-| Deadlock from the cause | A deadlock only while the yielding robot stands on the path of the priority robot, the priority robot wants to move (not `PICKING`/`PLACING`) and does not move; 5-8 s instead of 40 s | 210 s, 387 s, one run without a result in 600 s; a robot that stands because of its own work was counted as stuck (fixed by the second condition in the second try) |
-| An idle robot does not drive home while a different robot works within 8 m | no crossing of the aisle | 328 s, 359 s, one run without a result in 600 s; the baseline mission 126.5 s (116.8 s before). The idle robot stood at the staging pose of its last place, in the aisle. Nav2 of the working robot needed 400 s for 5 m and then read the wrong QR code |
+* `ClearanceMap` (the static map, `maps/warehouse.yaml`): the distance from each cell to the nearest
+  wall, rack or column (OpenCV distance transform; unknown cells count as obstacles).
+* `find_pullover`: a free place with at least 1.8 m of free space around it, at least 3.2 m
+  from the pose and the path of the other robot (two robots with forks need about 3 m between their
+  centres when they pass) and from its work zone, near the robot, and the straight way to it only
+  goes away from the other robot (it never crosses its way). 1 ms of calculation.
+* **The path of the other robot is its Nav2 plan plus the line to its place** (`intended_points`):
+  a robot that waits or has just started has no plan, but it will drive to its place. A place on
+  that line (the first version chose it) is the aisle again.
 
-One real bug was found on the way (not fixed, because it was in the stash): when a path
-conflict becomes `DEADLOCK`, `detect_conflicts` does not count `DEADLOCK` as an open conflict of the
-pair (it checks `PATH` and `HEAD_ON`). A second conflict with the opposite priority is created
-for the same pair, and the two conflicts work against each other (the 40 s timers hide it).
+When it is used (`coordinator_node.py`):
 
-What the data says: the robots are not stuck because of a timer. Two robots with long forks
-(circumscribed radius 1.44 m, plus the inflation of 1.2 m of the costmap) block each other in
-the aisle, and Nav2 finds no way. A shorter timer or a parking robot do not change this. A real
-solution has to give the waiting robot **a place to go** that is out of the aisle (a waiting
-spot beside the work area, not the home across the aisle), or to plan the two routes together.
+| Situation | Reaction |
+|---|---|
+| The robot that gives way in a path conflict stands in the way of the priority robot (`make_way`) | it goes beside the way, the priority robot passes, then the robot continues its work from there (its pull over is stopped, `end_pullover`). A robot that is not in the way waits where it stands. |
+| A robot without a task stands in the way of a robot that is stuck (it navigates and moved less than 0.4 m in 6 s, `pull_over_idle`) | it goes beside the way |
+| A robot without a task stands in a zone and a robot waits for the zone | it goes beside the way at once, and the wait ends when it has left the zone (not when its task was delivered, the robots met in the shelf before) |
+| A robot without a task wants to drive home, and the way home passes a working robot or its zone (`busy_robot_near`) | it waits where it is (a free place if it was in the way), the drive home would cross the way |
+
+A robot gets a new pull-over place not more often than every 5 s (`pullover_cooldown`): a
+first version sent the command 648 times and the robot never moved. A yield does not cancel a
+pull over. If there is no free place (a narrow aisle: tested), the robot waits as before.
+`pullover: false` switches it off. This is also the mechanism for people: the "path" is
+where a person walks, the robot goes to a place that is far from it.
+
+Result (Gazebo, headless, `scripts/run_experiments.py`): `racks_pick` (both robots work at
+the west rack at the same time), before: 183-266 s with take-overs and timeouts; with the pull
+over, 8 runs: 140.2-142.2 s (3 runs) and 138.0-157.1 s (5 runs, 4 delivered all boxes), 2
+conflicts per run, 1-2 pull overs per run, **no deadlock**. `racks`: 145.6 s and 194.6 s (the east
+rack with a parked Mecanum robot is still the hard case), `default`: 117.1 s, no conflict. The
+one failed run (run 5, 3 boxes, 2 delivered) was not a traffic failure: the forklift placed
+BOX_G on SHELF_01 and the check afterwards saw it 15 cm / 9 deg off (`PLACEMENT_NOT_VERIFIED`,
+the mission stops because it is unsafe to continue); the pull over came after that.
+
+What was tried before and did not work (Gazebo, `racks_pick`, 3 runs each; the changes are in
+`git stash`): a deadlock only while the yielding robot stands on the path (5-8 s instead of 40 s):
+210 s, 387 s and one run without a result; an idle robot that does not drive home while a robot
+works near it, but stands in the aisle: 328 s, 359 s and one run without a result (its position
+was in the aisle; Nav2 of the other robot needed 400 s for 5 m). One bug was found: when a path
+conflict becomes `DEADLOCK`, `detect_conflicts` does not count it as open (it checks `PATH` and
+`HEAD_ON`), and a second conflict with the opposite priority is created for the pair (this is
+still open, the 40 s timers hide it).
 
 **Places at one position are one zone (`build_zones`).** The lower and the upper deck of a rack
 have the same staging pose. Their zones had different ids, thus two robots could work at the

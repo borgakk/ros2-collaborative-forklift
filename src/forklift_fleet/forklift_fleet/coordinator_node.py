@@ -32,11 +32,13 @@ import os
 import signal
 
 from action_msgs.msg import GoalStatus
+from ament_index_python.packages import get_package_share_directory
 from forklift_fleet.allocator import (AllocatorConfig, plan, RobotView, straight_route,
                                       TaskView, unassignable)
 from forklift_fleet.conflicts import (build_zones, Contender, DeadlockMonitor, disc_points,
                                       in_zone, PairArbiter, path_conflict, reroute_verdict,
                                       ReservationTable, task_zones)
+from forklift_fleet.pullover import ClearanceMap, find_pullover, segment_distance
 from forklift_fleet.registry import (ACTIVE, DELIVERED, DELIVERY_IN_PROGRESS, PICKED_UP,
                                      PICKUP_IN_PROGRESS, TaskRegistry, TransitionError)
 from forklift_interfaces.action import RunMission
@@ -79,6 +81,8 @@ class Robot:
         self.nav_resend = None          # (purpose, target) to send again after a yield
         self.yields = set()             # conflict ids for which this robot yields
         self.paused = False
+        self.track = []                 # (t, (x, y)) of the last seconds, for `stuck`
+        self.pullover_next = 0.0        # no new pull-over before this time (no thrashing)
         self.home_failures = 0          # home navigations that were not successful
         ns = f'/{robot_id}'
         self.run = ActionClient(node, RunMission, f'{ns}/mission/run')
@@ -132,11 +136,25 @@ class Coordinator(Node):
             ('escalate_after', 180.0), ('rear_conflict_range', 3.0),
             ('rear_wait_before_move', 8.0), ('home_tolerance', 0.25),
             ('home_attempts', 3), ('failure_cooldown', 10.0), ('priority_hold', 8.0),
+            ('pullover_clearance', 1.8), ('pullover_corridor', 3.2),
+            ('pullover_max_distance', 14.0), ('stuck_window', 6.0),
+            ('stuck_move', 0.4), ('home_wait_radius', 8.0), ('pullover_cooldown', 5.0),
             ('reroute_timeout', 6.0), ('keepout_spacing', 0.2), ('keepout_margin', 0.3),
             ('reroute_stop_distance', 2.2))}
         # A robot that must give way tries a route around the zone first (the zone is a keep-out
         # area in its costmaps) and waits only if Nav2 finds none. false = it always waits.
         self.reroute = p('reroute', True)
+        # A robot that is in the way of another robot goes to a free place beside the way (the
+        # static map gives it), it does not wait there. false = it waits where it stands.
+        self.pullover_map = None
+        if p('pullover', True):
+            try:
+                self.pullover_map = ClearanceMap.from_yaml(
+                    p('map_yaml', '') or os.path.join(
+                        get_package_share_directory('forklift_navigation'), 'maps',
+                        'warehouse.yaml'))
+            except Exception as e:                 # without the map the robot waits as before
+                self.get_logger().warn(f'no pull-over spots: {e}')
         self.alloc_cfg = AllocatorConfig(**{k: float(p(k, getattr(AllocatorConfig(), k)))
                                             for k in AllocatorConfig.__dataclass_fields__})
         # Capabilities of each robot type (the allocator compares the robots in seconds and checks
@@ -294,9 +312,11 @@ class Coordinator(Node):
                 break
             now = self.now()
             self.update_availability(now)
+            self.update_tracks(now)
             self.track_tasks()
             await self.manage_zones(now)
             await self.detect_conflicts(now)
+            await self.pull_over_idle(now)
             await self.resolve_conflicts(now)
             self.dispatch_idle(now)
             if self.registry.finished() and self.everyone_home():
@@ -507,8 +527,136 @@ class Coordinator(Node):
             # If a home navigation fails, try again (home_attempts) until the robot is at home.
             if not r.dispatching and not r.mission and r.nav is None and not r.yields and \
                     not any(t.reserved_for == r.id for t in self.registry.unassigned()) and \
-                    not self.home(r) and r.home_failures < self.cfg['home_attempts']:
+                    not self.home(r) and r.home_failures < self.cfg['home_attempts'] and \
+                    not self.busy_robot_near(r):
                 self.send_nav(r, 'home', r.home)
+
+    # ------------------------------------------------------------------ pull over
+
+    def update_tracks(self, now):
+        for r in self.robots.values():
+            if r.pose is not None:
+                r.track.append((now, r.pose))
+                r.track = [(t, p) for t, p in r.track if now - t <= self.cfg['stuck_window']]
+
+    def stuck(self, r, now):
+        """Return True for a robot that navigates and moved < `stuck_move` m in the window."""
+        if r.status is None or not r.status.nav_active or len(r.track) < 2:
+            return False
+        if now - r.track[0][0] < 0.9 * self.cfg['stuck_window']:
+            return False
+        return max(math.dist(r.track[0][1], p) for _, p in r.track) < self.cfg['stuck_move']
+
+    def busy_robot_near(self, r):
+        """
+        Return True if driving home would cross the work of a different robot.
+
+        A robot without a task does not drive home while a different robot works near it and the
+        way home passes the working robot or its zone (within `pullover_corridor` m): the drive
+        would cross the way of the working robot. It waits at a free place (it goes there if it is
+        in the way: `pull_over_idle`).
+        """
+        if r.pose is None:
+            return False
+        for o in self.robots.values():
+            if (o.id == r.id or o.pose is None or not (
+                    o.dispatching or o.mission is not None or self.registry.owned_by(o.id))
+                    or math.dist(o.pose, r.pose) > self.cfg['home_wait_radius']):
+                continue
+            zone = self.zones.get(self.target_zone(o))
+            for q, margin in [(o.pose, 0.0)] + ([(zone[:2], zone[2])] if zone else []):
+                near = segment_distance(q, r.pose, r.home[:2])
+                if near < self.cfg['pullover_corridor'] + margin:
+                    return True
+        return False
+
+    def intended_points(self, o):
+        """
+        Return points of the way that robot `o` will drive: a line to its place (staging pose).
+
+        A robot that waits (its mission is paused) or has just started has no Nav2 plan, but it
+        will drive to its place. A pull-over place must not be on that way.
+        """
+        if self.registry is None or o.pose is None:
+            return []
+        owned = self.registry.owned_by(o.id)
+        if not owned:
+            return []
+        t, m = owned[0], self.mission_cfg
+        place = (t.qr_destination_id or t.destination_id
+                 if t.state in (PICKED_UP, DELIVERY_IN_PROGRESS) else t.pickup_id)
+        pose = m.destinations[place].pose if place in m.destinations else m.pickups.get(place)
+        if pose is None:
+            return []
+        s = m.staging_pose(pose)
+        n = int(math.dist(o.pose, (s.x, s.y)) / 0.5) + 1
+        return [(o.pose[0] + (s.x - o.pose[0]) * i / n, o.pose[1] + (s.y - o.pose[1]) * i / n)
+                for i in range(n + 1)]
+
+    def send_pullover(self, r, other, path):
+        """Send robot `r` to a free place beside the way of robot `other`. Return the place."""
+        if self.pullover_map is None or r.pose is None or other.pose is None:
+            return None
+        if r.nav is not None and r.nav[0] == 'pull over':
+            return None                         # it is on its way
+        if self.now() < r.pullover_next:        # it got a place a moment ago (no thrashing)
+            return None
+        r.pullover_next = self.now() + self.cfg['pullover_cooldown']
+        zone = self.zones.get(self.target_zone(other))
+        spot = find_pullover(self.pullover_map, r.pose,
+                             [other.pose] + list(path) + self.intended_points(other),
+                             [zone] if zone else (), self.cfg['pullover_clearance'],
+                             self.cfg['pullover_corridor'], self.cfg['pullover_max_distance'])
+        if spot is None:
+            self.event(f'{r.id} is in the way of {other.id}: no place to pull over', warn=True)
+            return None
+        self.send_nav(r, 'pull over', spot)
+        self.event(f'{r.id} pulls over to ({spot[0]:.1f}, {spot[1]:.1f}) for {other.id}')
+        return spot
+
+    def make_way(self, c):
+        """Send the yielding robot of a path conflict beside the way if it stands in it."""
+        pr, yl = self.robots[c.priority], self.robots[c.yielder]
+        if pr.status is None or yl.status is None:
+            return
+        path = [(p.x, p.y) for p in pr.status.path_ahead]
+        if path_conflict(pr.pose, path, yl.pose, [], self.cfg['path_clearance'],
+                         self.cfg['path_lookahead'])[0]:
+            if self.send_pullover(yl, pr, path):
+                c.recovery = f'{yl.id} pulls over beside the way'
+
+    async def end_pullover(self, r):
+        """Stop a pull over (the robot continues its work from where it is)."""
+        if r.nav is not None and r.nav[0] == 'pull over':
+            handle = r.nav[2]
+            r.nav = None
+            if handle is not None:
+                await handle.cancel_goal_async()
+
+    async def pull_over_idle(self, now):
+        """Send a robot without a task away if it stands in the way of a robot that is stuck."""
+        if self.pullover_map is None:
+            return
+        # A robot without a task that stands in a zone, and a robot waits for the zone: it goes
+        # beside the way at once, and the waiting robot does not meet it later.
+        for c in list(self.conflicts.values()):
+            r, b = self.robots.get(c.priority), self.robots.get(c.yielder)
+            if (c.kind == 'ZONE' and getattr(c, 'gate', False) and c.mode == 'wait'
+                    and r is not None and b is not None and r.status is not None
+                    and b.status is not None and r.nav is None and not r.status.nav_active
+                    and self.is_idle(r)):
+                self.send_pullover(r, b, [(p.x, p.y) for p in b.status.path_ahead])
+        for o in self.robots.values():
+            if not self.stuck(o, now):
+                continue
+            path = [(p.x, p.y) for p in o.status.path_ahead]
+            for r in self.robots.values():
+                if (r is o or r.pose is None or r.nav is not None or r.status is None
+                        or r.status.nav_active or not self.is_idle(r)):
+                    continue
+                if path_conflict(o.pose, path, r.pose, [], self.cfg['pullover_corridor'],
+                                 self.cfg['path_lookahead'])[0]:
+                    self.send_pullover(r, o, path)
 
     def zone_busy(self, task_id, robot_id):
         """
@@ -665,7 +813,7 @@ class Coordinator(Node):
             r.paused = bool(res and res.success)
             self.event(f'{r.id} yields ({cid}): mission pause -> '
                        f'{res.message if res else "no response"}')
-        elif r.nav is not None:
+        elif r.nav is not None and r.nav[0] != 'pull over':
             purpose, target, h = r.nav
             r.nav, r.nav_resend = None, (purpose, target)
             if h is not None:
@@ -779,6 +927,15 @@ class Coordinator(Node):
 
     def gate_paths(self, wanted, now):
         """Find the robots whose path leads into the zone of a robot that works there."""
+        # A robot that was told to wait or to go around keeps the decision while the robot with the
+        # priority is in the zone, also when its task is done (it must leave first), and also if a
+        # new plan avoids the zone (otherwise the keep-out area would flip on and off).
+        for cid, c in self.conflicts.items():
+            r = self.robots.get(c.priority)
+            if (c.kind == 'ZONE' and getattr(c, 'gate', False) and c.resource in self.zones
+                    and r is not None and r.pose is not None
+                    and in_zone(r.pose, self.zones[c.resource])):
+                wanted.setdefault(cid, (r.id, c.yielder, c.resource, c.rule, False))
         for r in self.robots.values():
             target = self.target_zone(r) if r.available and r.status is not None else ''
             if not target or target not in self.zones or r.pose is None:
@@ -800,13 +957,6 @@ class Coordinator(Node):
                     wanted.setdefault(f'ZONE:{target}:{b.id}',
                                       (r.id, b.id, target, f'{rule}; its path crosses the zone',
                                        True))
-            # A robot that was told to wait or to go around keeps the decision while the robot
-            # with the priority works at the zone (a new plan that avoids the zone does not
-            # end the decision, otherwise the keep-out area would flip on and off).
-            for cid, c in self.conflicts.items():
-                if (c.kind == 'ZONE' and getattr(c, 'gate', False) and c.priority == r.id
-                        and c.resource == target):
-                    wanted.setdefault(cid, (r.id, c.yielder, target, c.rule, False))
 
     async def apply_zone_waits(self, wanted, now):
         """
@@ -989,6 +1139,7 @@ class Coordinator(Node):
                 self.publish_conflict(c)
                 await self.yield_robot(self.robots[yl], cid)
                 c.applied = True
+                self.make_way(c)
         # A different robot blocks the rear.
         for r in live:
             s = r.status
@@ -1058,6 +1209,7 @@ class Coordinator(Node):
                 c.status = 'RESOLVED'
                 c.recovery = c.recovery or 'priority robot passed'
                 self.conflicts.pop(cid)
+                await self.end_pullover(yl)
                 await self.resume_robot(yl, cid)
                 self.publish_conflict(c, success=True)
                 continue
@@ -1078,6 +1230,7 @@ class Coordinator(Node):
                     c.yielder_path = pa
                     c.resolution = f'{pr.id} waits; {yl.id} has right of way (deadlock swap)'
                     await self.yield_robot(pr, cid)
+                    await self.end_pullover(yl)
                     await self.resume_robot(yl, cid)
                 elif c.status == 'ACTIVE':
                     c.status = 'ESCALATED'

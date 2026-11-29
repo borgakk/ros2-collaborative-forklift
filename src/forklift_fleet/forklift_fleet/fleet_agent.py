@@ -8,7 +8,8 @@ metres of the Nav2 plan. The commands come from the coordinator through the inte
 the robot (mission/run action, mission/pause and mission/resume services, Nav2 actions).
 The agent itself never moves the robot.
 
-The agent also publishes fleet/peer_obstacles (sensor_msgs/PointCloud2, map frame, 5 Hz).
+The agent also publishes fleet/peer_obstacles (sensor_msgs/PointCloud2, map frame, 5 Hz). It
+adds the points of fleet/keepout (from the coordinator: a zone that this robot must go around).
 These points fill the outline of each other robot (body and fork tines) at the pose that
 the robot gives in its heartbeat. The two Nav2 costmaps use this cloud as an extra marking
 source (robot.launch.py adds it when the fleet agent runs). The tines are below the two
@@ -157,6 +158,10 @@ class FleetAgent(Node):
                                          lambda m: self.peers.__setitem__(
                                              m.robot_id, (self.now(), m)), 10)
         self.peer_pub = self.create_publisher(PointCloud2, 'fleet/peer_obstacles', 10)
+        # keep-out areas that the coordinator gives to this robot (a zone that it must go around)
+        self.keepout = (0.0, np.zeros((0, 2)))
+        self.keepout_timeout = self.declare_parameter('keepout_timeout', 3.0).value
+        self.create_subscription(PointCloud2, 'fleet/keepout', self._on_keepout, 10)
         self.create_timer(0.2, self.publish_peers)
         self.get_logger().info(f'fleet agent for {self.robot_id}: '
                                f'{self.resolve_topic_name("fleet/robot_status")}')
@@ -256,10 +261,16 @@ class FleetAgent(Node):
                             path_ahead(self.plan.poses, s.x, s.y)]
         self.pub.publish(s)
 
+    def _on_keepout(self, msg):
+        xyz = point_cloud2.read_points_numpy(msg, field_names=('x', 'y'), skip_nans=True)
+        self.keepout = (self.now(), np.asarray(xyz, dtype=float).reshape(-1, 2))
+
     def publish_peers(self):
         pts = [outline_points(m.x, m.y, m.yaw, self.peer_margin, m.speed * self.peer_latency)
                for t, m in self.peers.values()
                if m.localized and self.now() - t <= self.peer_timeout]
+        if self.keepout[1].size and self.now() - self.keepout[0] <= self.keepout_timeout:
+            pts.append(self.keepout[1])          # the costmap treats a zone like a peer
         xy = np.concatenate(pts) if pts else np.zeros((0, 2))
         cloud = np.column_stack([xy, np.full(len(xy), 0.1)]).astype(np.float32)
         header = Header(frame_id='map', stamp=self.get_clock().now().to_msg())

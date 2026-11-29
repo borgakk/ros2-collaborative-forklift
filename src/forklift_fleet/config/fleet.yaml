@@ -56,6 +56,11 @@ fleet_coordinator:
     deadlock_window: 15.0
     deadlock_min_progress: 0.3
     backoff_distance: 1.0          # deadlock recovery: the yielding robot moves rearward (the rear LiDAR protects it)
+    reroute: true                  # a robot that gives way at a zone tries a route around it first (keep-out area)
+    reroute_timeout: 6.0           # s: if Nav2 finds no route around the zone in this time, the robot waits
+    keepout_spacing: 0.2           # m between the points of a keep-out disc (smaller than a robot)
+    reroute_stop_distance: 2.2     # m: a robot that comes nearer to the edge of the zone stops looking for a route and waits (fork length + margin)
+    keepout_margin: 0.3            # m: the new plan must stay this far outside the zone
     priority_hold: 8.0             # s: the decision of a pair of robots stays the same while they meet (no flip-flop)
     escalate_after: 180.0          # if a conflict is not solved in this time -> ESCALATED (reported)
     rear_conflict_range: 3.0       # a robot at this distance behind a rear-blocked robot is involved

@@ -239,6 +239,29 @@ a route around the zone (a keep-out area in the costmap of the waiting robot) is
 The same mechanism will serve a person: a person gets the first rule, the robots wait or
 (later) plan around the person.
 
+**Go around the zone, or wait (`reroute`).** A robot whose path leads into the zone of a robot that
+works there does not stop at once. The coordinator gives it the zone as a **keep-out area**: it
+sends a disc of points (`/<robot>/fleet/keepout`, 0.2 m grid, the size of the zone) to the fleet
+agent of that robot. The agent adds them to `fleet/peer_obstacles`, the cloud that both costmaps
+of the robot already use for the other robots. Nav2 plans again and, if there is a way, goes
+around the zone: the robot is not paused. The coordinator judges the new plan (`reroute_verdict`):
+
+| Verdict | When | Then |
+|---|---|---|
+| rerouted | the plan stays 0.3 m outside the zone | the robot goes on; the keep-out area stays while the other robot works at the zone (no flip-flop) |
+| give up | no plan within `reroute_timeout` (6 s), or Nav2 does not navigate, or the robot came nearer than `reroute_stop_distance` (2.2 m, the fork length plus a margin) to the edge of the zone | the robot waits, as before (mission paused, or its home goal cancelled and sent again later) |
+
+The distance limit is important: a robot that is looking for a route keeps driving. In the first
+Gazebo test it drove on towards the zone for 9 s, stopped right behind the robot that was
+placing a load, and blocked its retraction (the placement failed). A robot that is nearer than
+2.2 m to the edge of the zone waits at once. A robot that stands in the zone waits at once.
+`reroute: false` (fleet.yaml) switches this off. In this warehouse the robots are usually nearer
+than 2.2 m when the conflict is detected, therefore most of them wait; the reroute is for longer
+distances (a bigger hall) and it is the way that the robots will go around a person later.
+Tested with taklit robots (`test_fleet_reroute.py`: a robot goes around and is never paused;
+a robot that finds no route waits and goes on later). In Gazebo it was not triggered yet in the
+`racks_pick` runs (the distance limit), the fallback works.
+
 **Places at one position are one zone (`build_zones`).** The lower and the upper deck of a rack
 have the same staging pose. Their zones had different ids, thus two robots could work at the
 two decks and drive to the same staging pose at the same time. Now a place at the position of an

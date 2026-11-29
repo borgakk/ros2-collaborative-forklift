@@ -34,8 +34,9 @@ import signal
 from action_msgs.msg import GoalStatus
 from forklift_fleet.allocator import (AllocatorConfig, plan, RobotView, straight_route,
                                       TaskView, unassignable)
-from forklift_fleet.conflicts import (build_zones, Contender, DeadlockMonitor, in_zone,
-                                      PairArbiter, path_conflict, ReservationTable, task_zones)
+from forklift_fleet.conflicts import (build_zones, Contender, DeadlockMonitor, disc_points,
+                                      in_zone, PairArbiter, path_conflict, reroute_verdict,
+                                      ReservationTable, task_zones)
 from forklift_fleet.registry import (ACTIVE, DELIVERED, DELIVERY_IN_PROGRESS, PICKED_UP,
                                      PICKUP_IN_PROGRESS, TaskRegistry, TransitionError)
 from forklift_interfaces.action import RunMission
@@ -51,6 +52,9 @@ from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from rclpy.task import Future
+from sensor_msgs.msg import PointCloud2
+from sensor_msgs_py import point_cloud2
+from std_msgs.msg import Header
 from std_srvs.srv import Trigger
 
 STATUS_SUCCEEDED = 4
@@ -102,6 +106,9 @@ class Conflict:
         self.resolution = f'{yielder} waits; {priority} has right of way ({rule})'
         self.recovery = ''
         self.applied = False            # the yield is in effect
+        self.gate = False               # a robot that waits or goes around a zone (gate_paths)
+        self.mode = ''                  # of a gate: 'wait', 'reroute' (tries) or 'rerouted' (done)
+        self.reroute_started = 0.0
         self.yielder_path = []          # the planned path of the yielding robot when it stopped
 
 
@@ -124,7 +131,12 @@ class Coordinator(Node):
             ('deadlock_min_progress', 0.3), ('backoff_distance', 1.0),
             ('escalate_after', 180.0), ('rear_conflict_range', 3.0),
             ('rear_wait_before_move', 8.0), ('home_tolerance', 0.25),
-            ('home_attempts', 3), ('failure_cooldown', 10.0), ('priority_hold', 8.0))}
+            ('home_attempts', 3), ('failure_cooldown', 10.0), ('priority_hold', 8.0),
+            ('reroute_timeout', 6.0), ('keepout_spacing', 0.2), ('keepout_margin', 0.3),
+            ('reroute_stop_distance', 2.2))}
+        # A robot that must give way tries a route around the zone first (the zone is a keep-out
+        # area in its costmaps) and waits only if Nav2 finds none. false = it always waits.
+        self.reroute = p('reroute', True)
         self.alloc_cfg = AllocatorConfig(**{k: float(p(k, getattr(AllocatorConfig(), k)))
                                             for k in AllocatorConfig.__dataclass_fields__})
         # Capabilities of each robot type (the allocator compares the robots in seconds and checks
@@ -159,6 +171,9 @@ class Coordinator(Node):
         self.status_pub = self.create_publisher(FleetStatus, '/fleet/status', latched)
         self.conflict_pub = self.create_publisher(ConflictEvent, '/fleet/conflicts', 10)
         self.create_service(ClaimTask, '/fleet/claim_task', self._on_claim)
+        self.keepout_pubs = {rid: self.create_publisher(PointCloud2, f'/{rid}/fleet/keepout', 10)
+                             for rid in ids}
+        self.create_timer(0.5, self.publish_keepouts)
         ActionServer(self, RunMission, '/fleet/run', execute_callback=self._on_run,
                      goal_callback=lambda _g: (GoalResponse.REJECT
                                                if self.fleet_state == 'RUNNING'
@@ -738,7 +753,7 @@ class Coordinator(Node):
                 for bid, rule in weaker:
                     b = self.robots[bid]
                     if in_zone(b.pose, zone) and self.target_zone(b) != target:
-                        wanted[f'ZONE:{target}:{bid}'] = (r.id, bid, target, rule)
+                        wanted[f'ZONE:{target}:{bid}'] = (r.id, bid, target, rule, False)
             near = math.dist(r.pose, zone[:2]) <= zone[2] + self.cfg['zone_approach_margin']
             if blocked and near and cid not in self.conflicts:
                 other, rule = stronger[0]
@@ -783,28 +798,106 @@ class Coordinator(Node):
                 pr, _, rule = self.arbiter.decide(self.contender(r, b), self.contender(b, r), now)
                 if pr == r.id:
                     wanted.setdefault(f'ZONE:{target}:{b.id}',
-                                      (r.id, b.id, target, f'{rule}; its path crosses the zone'))
+                                      (r.id, b.id, target, f'{rule}; its path crosses the zone',
+                                       True))
+            # A robot that was told to wait or to go around keeps the decision while the robot
+            # with the priority works at the zone (a new plan that avoids the zone does not
+            # end the decision, otherwise the keep-out area would flip on and off).
+            for cid, c in self.conflicts.items():
+                if (c.kind == 'ZONE' and getattr(c, 'gate', False) and c.priority == r.id
+                        and c.resource == target):
+                    wanted.setdefault(cid, (r.id, c.yielder, target, c.rule, False))
 
     async def apply_zone_waits(self, wanted, now):
-        """Start and end the waits that manage_zones and gate_paths decided."""
-        for cid, (pr, yl, zid, rule) in wanted.items():
+        """
+        Start, judge and end the decisions that manage_zones and gate_paths made.
+
+        A robot that must give way tries a route around the zone first (the zone is a keep-out
+        area in its costmaps, `publish_keepouts`): it keeps moving, and Nav2 plans again. If the
+        new plan still enters the zone after `reroute_timeout` s, or Nav2 has no plan, the robot
+        waits (it is paused, as before). A robot that already stands in the zone waits at once.
+        """
+        for cid, (pr, yl, zid, rule, can_reroute) in wanted.items():
             if cid in self.conflicts:
                 continue
+            b = self.robots[yl]
             c = Conflict(cid, 'ZONE', pr, yl, zid, now,
                          f'{yl} must wait outside {zid}: {rule}', DeadlockMonitor())
             c.gate = True
+            c.reroute_started = now
+            c.mode = 'reroute' if (
+                self.reroute and can_reroute and b.status is not None and b.status.nav_active
+                and zid in self.zones
+                and self.zone_distance(b, zid) > self.cfg['reroute_stop_distance']) else 'wait'
             self.conflicts[cid] = c
             self.conflict_count += 1
-            self.publish_conflict(c)
-            await self.yield_robot(self.robots[yl], cid)
-            c.applied = True
+            if c.mode == 'reroute':
+                c.resolution = f'{yl} goes around {zid}: {rule}'
+                self.publish_conflict(c)
+                self.event(f'{cid}: {yl} plans a route around {zid}')
+                self.publish_keepouts()
+            else:
+                self.publish_conflict(c)
+                await self.yield_robot(b, cid)
+                c.applied = True
         for cid, c in list(self.conflicts.items()):
-            if c.kind == 'ZONE' and getattr(c, 'gate', False) and cid not in wanted:
+            if not (c.kind == 'ZONE' and getattr(c, 'gate', False)):
+                continue
+            if cid in wanted:
+                if c.mode == 'reroute':
+                    await self.judge_reroute(c, now)
+                continue
+            was_wait = c.mode == 'wait'
+            if c.status != 'RESOLVED':
                 c.status = 'RESOLVED'
                 c.recovery = f'{c.priority} left {c.resource} or the path is free'
-                self.conflicts.pop(cid)
-                await self.resume_robot(self.robots[c.yielder], cid)
                 self.publish_conflict(c, success=True)
+            self.conflicts.pop(cid)
+            if was_wait:
+                await self.resume_robot(self.robots[c.yielder], cid)
+            else:
+                self.publish_keepouts()
+
+    async def judge_reroute(self, c, now):
+        """Decide if the new plan of the robot avoids the zone, or if the robot must wait."""
+        b = self.robots[c.yielder]
+        path = [(p.x, p.y) for p in b.status.path_ahead] if b.status is not None else []
+        verdict = reroute_verdict(now, c.reroute_started, self.cfg['reroute_timeout'], path,
+                                  self.zones[c.resource], bool(b.status and b.status.nav_active),
+                                  self.cfg['keepout_margin'], self.zone_distance(b, c.resource),
+                                  self.cfg['reroute_stop_distance'])
+        if verdict == 'rerouted':
+            c.mode, c.status = 'rerouted', 'RESOLVED'
+            c.recovery = f'{c.yielder} plans a route around {c.resource}'
+            self.event(f'{c.id}: {c.recovery}')
+            self.publish_conflict(c, success=True)
+        elif verdict == 'give_up':
+            c.mode = 'wait'
+            c.recovery = f'no route around {c.resource}: {c.yielder} waits'
+            c.resolution = f'{c.yielder} waits; {c.priority} has right of way ({c.rule})'
+            self.event(f'{c.id}: {c.recovery}', warn=True)
+            self.publish_conflict(c)
+            self.publish_keepouts()
+            await self.yield_robot(b, c.id)
+            c.applied = True
+
+    def zone_distance(self, r, zone_id):
+        """Distance (m) from the robot to the edge of a zone (0 inside it)."""
+        zone = self.zones[zone_id]
+        return max(0.0, math.dist(r.pose, zone[:2]) - zone[2]) if r.pose is not None else 0.0
+
+    def publish_keepouts(self):
+        """Give each robot the zones that it must go around now (the points of the discs)."""
+        zones = {rid: set() for rid in self.keepout_pubs}
+        for c in self.conflicts.values():
+            if (c.kind == 'ZONE' and getattr(c, 'gate', False)
+                    and getattr(c, 'mode', '') in ('reroute', 'rerouted')):
+                zones[c.yielder].add(c.resource)
+        header = Header(frame_id='map', stamp=self.get_clock().now().to_msg())
+        for rid, pub in self.keepout_pubs.items():
+            cloud = [(x, y, 0.1) for z in sorted(zones[rid])
+                     for x, y in disc_points(self.zones[z], self.cfg['keepout_spacing'])]
+            pub.publish(point_cloud2.create_cloud_xyz32(header, cloud))
 
     async def unblock_zone(self, c, other_id):
         """Make sure that the robot in the path really goes out of the zone."""

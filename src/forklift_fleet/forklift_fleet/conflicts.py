@@ -221,6 +221,45 @@ class PairArbiter:
             del self.decisions[key]
 
 
+def disc_points(zone, spacing=0.2):
+    """
+    Return the (x, y) points of a filled disc: the keep-out area of a zone for the costmap.
+
+    zone: (x, y, radius). The points are on a square grid with `spacing` m. This is smaller than
+    the width of a robot, thus after the inflation of the costmap no route leads between points.
+    """
+    cx, cy, radius = zone
+    n = int(radius / spacing)
+    return [(cx + i * spacing, cy + j * spacing)
+            for i in range(-n, n + 1) for j in range(-n, n + 1)
+            if math.hypot(i * spacing, j * spacing) <= radius]
+
+
+def path_enters_zone(path, zone, margin=0.0):
+    """Return True if a point of the path (a list of (x, y)) is in the zone (plus `margin` m)."""
+    return any(in_zone(p, (zone[0], zone[1], zone[2] + margin)) for p in path)
+
+
+def reroute_verdict(now, started, timeout, path, zone, nav_active, margin=0.3, distance=None,
+                    stop_distance=0.0):
+    """
+    Judge a reroute that started at `started` (a keep-out area was given to the robot).
+
+    Return 'rerouted' (the new plan of the robot does not enter the zone), 'give_up' (the robot
+    does not navigate; or `timeout` s passed and the plan still enters the zone or there is no
+    plan; or the robot came nearer than `stop_distance` m to the edge of the zone, `distance`:
+    the robot must not drive on towards the zone while Nav2 looks for a route, it waits as
+    before) or 'pending' (Nav2 has not planned again yet).
+    """
+    if not nav_active:
+        return 'give_up'
+    if path and not path_enters_zone(path, zone, margin):
+        return 'rerouted'
+    if distance is not None and distance <= stop_distance:
+        return 'give_up'
+    return 'give_up' if now - started >= timeout else 'pending'
+
+
 def task_zones(pickup_zone, destination_zone, picked):
     """
     Return the zones that a task still needs: both before the pickup, only the destination after.

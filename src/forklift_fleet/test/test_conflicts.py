@@ -216,3 +216,50 @@ def test_peek_returns_the_stored_decision_without_deciding():
     arbiter.decide(Contender('forklift_1'), Contender('forklift_2', moving=True), 0.0)
     assert arbiter.peek('forklift_2', 'forklift_1', 5.0)[:2] == ('forklift_2', 'forklift_1')
     assert arbiter.peek('forklift_1', 'forklift_2', 20.0) is None            # too old
+
+
+# ------------------------------------------------------------------------------ reroute helpers
+
+def test_a_zone_becomes_a_filled_disc_of_points_that_leaves_no_gap_for_a_robot():
+    import math
+    from forklift_fleet.conflicts import disc_points
+    zone = (-3.0, 4.0, 2.0)
+    pts = disc_points(zone, 0.2)
+    assert all(math.hypot(x - zone[0], y - zone[1]) <= 2.0 + 1e-9 for x, y in pts)
+    assert (-3.0, 4.0) in [(round(x, 6), round(y, 6)) for x, y in pts]
+    assert math.pi * 2.0 ** 2 / 0.04 * 0.9 < len(pts) < math.pi * 2.0 ** 2 / 0.04 * 1.1
+    assert disc_points((0.0, 0.0, 0.0), 0.2) == [(0.0, 0.0)]
+
+
+def test_path_enters_zone_uses_the_margin():
+    from forklift_fleet.conflicts import path_enters_zone
+    zone = (0.0, 0.0, 2.0)
+    assert path_enters_zone([(5.0, 0.0), (2.5, 0.0)], zone, margin=0.6)
+    assert not path_enters_zone([(5.0, 0.0), (2.5, 0.0)], zone)
+    assert not path_enters_zone([], zone)
+
+
+def test_the_reroute_verdict():
+    from forklift_fleet.conflicts import reroute_verdict
+    zone = (0.0, 0.0, 2.0)
+    crossing, around = [(4.0, 0.0), (0.0, 0.0)], [(4.0, 3.0), (0.0, 3.5), (-4.0, 3.0)]
+    assert reroute_verdict(10.0, 9.0, 6.0, crossing, zone, True) == 'pending'
+    assert reroute_verdict(10.0, 9.0, 6.0, [], zone, True) == 'pending'
+    assert reroute_verdict(10.0, 9.0, 6.0, around, zone, True) == 'rerouted'
+    assert reroute_verdict(16.0, 9.0, 6.0, crossing, zone, True) == 'give_up'     # timeout
+    assert reroute_verdict(16.0, 9.0, 6.0, [], zone, True) == 'give_up'
+    assert reroute_verdict(10.0, 9.0, 6.0, around, zone, False) == 'give_up'      # no navigation
+    # a plan that passes 0.2 m outside the circle is too close (margin 0.3 m)
+    assert reroute_verdict(10.0, 9.0, 6.0, [(2.2, 0.0)], zone, True) == 'pending'
+
+
+def test_a_robot_that_comes_too_near_stops_looking_for_a_route():
+    from forklift_fleet.conflicts import reroute_verdict
+    zone, crossing = (0.0, 0.0, 2.0), [(4.0, 0.0), (0.0, 0.0)]
+    # the plan still enters the zone, the robot is 2.5 m from the edge: it may look on
+    assert reroute_verdict(10.0, 9.0, 6.0, crossing, zone, True, 0.3, 2.5, 2.2) == 'pending'
+    # 2.0 m from the edge (the forks are 1.4 m long): it must wait now
+    assert reroute_verdict(10.0, 9.0, 6.0, crossing, zone, True, 0.3, 2.0, 2.2) == 'give_up'
+    # a plan around the zone is accepted at any distance
+    around = [(4.0, 3.0), (0.0, 3.5)]
+    assert reroute_verdict(10.0, 9.0, 6.0, around, zone, True, 0.3, 0.5, 2.2) == 'rerouted'

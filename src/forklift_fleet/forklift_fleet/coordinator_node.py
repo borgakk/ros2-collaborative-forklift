@@ -130,11 +130,12 @@ class Coordinator(Node):
             ('zone_radius', 2.0), ('reservation_ttl', 20.0), ('zone_approach_margin', 3.5),
             ('path_clearance', 2.2), ('path_lookahead', 5.0),
             ('conflict_check_distance', 9.0), ('resume_distance', 3.0),
-            ('deadlock_timeout', 40.0), ('deadlock_window', 15.0),
-            ('deadlock_min_progress', 0.3), ('backoff_distance', 1.0),
+            ('deadlock_timeout', 8.0), ('deadlock_window', 6.0),
+            ('deadlock_min_progress', 0.2), ('backoff_distance', 1.0),
             ('escalate_after', 180.0), ('rear_conflict_range', 3.0),
             ('rear_wait_before_move', 8.0), ('home_tolerance', 0.25),
-            ('home_attempts', 3), ('home_budget', 90.0), ('failure_cooldown', 10.0),
+            ('home_attempts', 3), ('home_budget', 90.0), ('start_grace', 20.0),
+            ('failure_cooldown', 10.0),
             ('priority_hold', 8.0),
             ('pullover_clearance', 1.8), ('pullover_corridor', 3.2),
             ('pullover_max_distance', 14.0),
@@ -172,6 +173,7 @@ class Coordinator(Node):
         self.record_dir = os.path.expanduser(p('record_dir', '~/.ros/forklift_missions'))
 
         self.registry = None
+        self.fleet_started = 0.0
         self.reservations = ReservationTable(self.cfg['reservation_ttl'])
         self.arbiter = PairArbiter(self.cfg['priority_hold'])   # one stable decision per pair
         self._waits_logged = set()      # (task, robot, other task) of the waits that were reported
@@ -301,7 +303,7 @@ class Coordinator(Node):
         self.registry = TaskRegistry([(b.box_id, b.pickup, b.destination) for b in boxes],
                                      self.cfg['max_task_attempts'], clock=self.now)
         self.fleet_state, self.failure_reason = 'RUNNING', ''
-        started = self.now()
+        started = self.fleet_started = self.now()
         finished_at = None              # when all tasks were done (the robots drive home then)
         self.event(f'fleet mission started: {", ".join(b.box_id for b in boxes)}')
         while True:
@@ -474,6 +476,11 @@ class Coordinator(Node):
         if self.registry is None:
             return
         avail = [r for r in self.robots.values() if r.available]
+        # At the start, the robots become ready one after the other (a few seconds). A plan for
+        # the first robot alone gives it tasks that the second robot would do better: wait until
+        # every robot is ready (at most `start_grace` s).
+        if len(avail) < len(self.robots) and now - self.fleet_started < self.cfg['start_grace']:
+            return
         idle = [r for r in avail if self.is_idle(r)]
         unassigned = self.registry.unassigned()
         if idle and unassigned:
@@ -1105,7 +1112,8 @@ class Coordinator(Node):
         for i, a in enumerate(live):
             for b in live[i + 1:]:
                 if any(set(c.id.split(':')[1:]) >= {a.id, b.id}
-                       for c in self.conflicts.values() if c.kind in ('PATH', 'HEAD_ON')):
+                       for c in self.conflicts.values()
+                       if c.kind in ('PATH', 'HEAD_ON', 'DEADLOCK')):
                     continue
                 if math.dist(a.pose, b.pose) > self.cfg['conflict_check_distance']:
                     continue
@@ -1169,6 +1177,19 @@ class Coordinator(Node):
                     self.publish_conflict(cf)
                     await self.yield_robot(o, cid)
                     cf.applied = True
+                    # The robot behind it is in its way: it goes beside the way at once (a free
+                    # place from the map). Only if there is none, it goes home after a wait.
+                    if self.send_pullover(o, r, self.rear_points(r)):
+                        cf.moved_away = True
+                        cf.recovery = f'{o.id} pulls over beside the way'
+                        self.publish_conflict(cf)
+
+    def rear_points(self, r):
+        """Return points of the way behind a reversing robot (where it drives next)."""
+        s = r.status
+        reach = 1.25 + self.cfg['rear_conflict_range'] + 1.2
+        return [(s.x - math.cos(s.yaw) * d, s.y - math.sin(s.yaw) * d)
+                for d in (0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, reach)]
 
     async def resolve_conflicts(self, now):
         for cid, c in list(self.conflicts.items()):
@@ -1183,8 +1204,9 @@ class Coordinator(Node):
             if c.kind == 'REAR_BLOCKED':
                 done = pr.status.rear_state != 'STOP' or not pr.available
                 if done:
-                    c.status, c.recovery = 'RESOLVED', 'rear path clear'
+                    c.status, c.recovery = 'RESOLVED', c.recovery or 'rear path clear'
                     self.conflicts.pop(cid)
+                    await self.end_pullover(yl)
                     await self.resume_robot(yl, cid)
                     self.publish_conflict(c, success=True)
                 elif now - c.start > self.cfg['rear_wait_before_move'] and not c.moved_away:
@@ -1195,8 +1217,16 @@ class Coordinator(Node):
                     self.send_nav(yl, 'waiting location', yl.home)
                     self.publish_conflict(c)
                 continue
-            c.monitor.update(now, pr.pose)
             pa = [(p.x, p.y) for p in pr.status.path_ahead]
+            # The yielding robot blocks the priority robot if it stands on the path in front of it
+            # (checked at each cycle). Only then a priority robot that does not move is a deadlock.
+            in_way = path_conflict(pr.pose, pa, yl.pose, [], self.cfg['path_clearance'],
+                                   self.cfg['path_lookahead'])[0]
+            # A priority robot that stands because of its own work (it picks or places) or
+            # because it does not navigate is not stuck: it does not want to move.
+            wants_to_move = (pr.status.nav_active and
+                             pr.status.state not in ('PICKING', 'PLACING'))
+            c.monitor.update(now, pr.pose, in_way and wants_to_move)
             # The same test as the detection: the path in front of the priority robot against the
             # position of the yielding robot and the route on which it stopped.
             still = path_conflict(pr.pose, pa, yl.pose, c.yielder_path,

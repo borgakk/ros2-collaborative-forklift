@@ -52,9 +52,9 @@ fleet_coordinator:
     path_lookahead: 5.0
     conflict_check_distance: 9.0   # the coordinator examines only pairs that are nearer than this
     resume_distance: 3.0
-    deadlock_timeout: 40.0         # yield for this time while the priority robot cannot move
-    deadlock_window: 15.0
-    deadlock_min_progress: 0.3
+    deadlock_timeout: 8.0          # s: the yielding robot stands in the way of a priority robot that wants to move and cannot
+    deadlock_window: 6.0           # s: the priority robot moved less than min_progress in this time
+    deadlock_min_progress: 0.2
     backoff_distance: 1.0          # deadlock recovery: the yielding robot moves rearward (the rear LiDAR protects it)
     pullover: true                 # a robot that is in the way goes to a free place beside the way (static map)
     pullover_clearance: 1.8        # m of free space around the place (robot with forks: radius 1.44 m)
@@ -73,5 +73,6 @@ fleet_coordinator:
     rear_wait_before_move: 8.0     # then the coordinator sends the robot behind to its waiting location
     # --- parking ---
     home_tolerance: 0.25           # m, "at home" from the estimate of the robot (Nav2: 8 cm on success)
+    start_grace: 20.0              # s: at the start, wait for every robot to be ready before the first plan
     home_budget: 90.0              # s: after the last task, the mission waits at most this long for the robots to be home
     home_attempts: 3               # number of times to try again a failed home navigation

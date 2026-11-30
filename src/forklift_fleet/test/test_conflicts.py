@@ -263,3 +263,49 @@ def test_a_robot_that_comes_too_near_stops_looking_for_a_route():
     # a plan around the zone is accepted at any distance
     around = [(4.0, 3.0), (0.0, 3.5)]
     assert reroute_verdict(10.0, 9.0, 6.0, around, zone, True, 0.3, 0.5, 2.2) == 'rerouted'
+
+
+# ------------------------------------------------------- the deadlock depends on the cause
+
+def test_a_robot_that_waits_out_of_the_way_is_never_a_deadlock():
+    m = DeadlockMonitor(timeout=5.0, window=4.0, min_progress=0.2)
+    m.start(0.0)
+    for t in range(0, 120):                       # two minutes: the priority robot stands still
+        m.update(float(t), (0.0, 0.0), blocking=False)
+        assert not m.deadlocked(float(t))
+
+
+def test_a_robot_in_the_way_of_a_robot_that_cannot_move_is_a_deadlock_after_a_few_seconds():
+    m = DeadlockMonitor(timeout=5.0, window=4.0, min_progress=0.2)
+    m.start(0.0)
+    found = None
+    for t in range(0, 30):
+        m.update(float(t), (1.0, 1.0), blocking=True)
+        if m.deadlocked(float(t)):
+            found = t
+            break
+    assert found is not None and 5 <= found <= 7, found
+
+
+def test_the_count_restarts_when_the_robot_leaves_the_way_and_after_a_recovery_step():
+    m = DeadlockMonitor(timeout=5.0, window=4.0, min_progress=0.2)
+    m.start(0.0)
+    for t in range(0, 4):
+        m.update(float(t), (0.0, 0.0), blocking=True)
+    m.update(4.0, (0.0, 0.0), blocking=False)       # it moved out of the way: the count is gone
+    for t in range(5, 9):
+        m.update(float(t), (0.0, 0.0), blocking=True)
+    assert not m.deadlocked(8.0)                    # blocking for 3 s only
+    m.update(9.0, (0.0, 0.0), blocking=True)
+    m.update(10.0, (0.0, 0.0), blocking=True)
+    assert m.deadlocked(10.0)
+    m.start(10.0)                                   # a recovery step (back up): count again
+    assert not m.deadlocked(10.5)
+
+
+def test_a_priority_robot_that_moves_is_not_a_deadlock_even_if_the_other_robot_is_in_the_way():
+    m = DeadlockMonitor(timeout=5.0, window=4.0, min_progress=0.2)
+    m.start(0.0)
+    for t in range(0, 30):
+        m.update(float(t), (0.5 * t, 0.0), blocking=True)
+        assert not m.deadlocked(float(t))

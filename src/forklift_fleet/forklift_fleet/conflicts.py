@@ -22,9 +22,9 @@ Conflict primitives for the fleet (Python only, no ROS).
     5. Stable tie-breaker: the robot with the lower id has priority.
 * PairArbiter: the decision of a pair stays the same while the robots meet (hysteresis).
   The decision stays the same for the full conflict: the robots never yield in turns.
-* DeadlockMonitor: a conflict is a deadlock if two conditions are true. The yielding
-  robot waited longer than `timeout`. The priority robot moved less than `min_progress` m
-  in the last `window` s (usually because the yielding robot is in its path).
+* DeadlockMonitor: a conflict is a deadlock only while the yielding robot stands in the way
+  of the priority robot for `timeout` s (a few seconds) and the priority robot moved less than
+  `min_progress` m in the last `window` s. A robot that waits out of the way is not a deadlock.
 """
 
 from dataclasses import dataclass
@@ -272,24 +272,41 @@ def task_zones(pickup_zone, destination_zone, picked):
 
 
 class DeadlockMonitor:
+    """
+    Detect a deadlock from its cause, not from the age of the conflict.
 
-    def __init__(self, timeout=40.0, window=15.0, min_progress=0.3):
+    The yielding robot waits for the priority robot to pass. That is fine as long as the priority
+    robot moves, or as long as the yielding robot stands out of its way. It is a deadlock only
+    while the yielding robot stands in the way of the priority robot (`blocking`) AND the
+    priority robot does not move (less than `min_progress` m in `window` s). The coordinator
+    asks this at each cycle (0.5 s). The deadlock is reported after the robot has blocked for
+    `timeout` s (a few seconds, no minute). `start` begins a new count after a recovery step.
+    """
+
+    def __init__(self, timeout=8.0, window=6.0, min_progress=0.2):
         self.timeout, self.window, self.min_progress = timeout, window, min_progress
         self.started = None
+        self.blocked_since = None
         self.track = []                 # (t, (x, y)) of the priority robot
 
     def start(self, now):
-        self.started, self.track = now, []
+        self.started, self.track, self.blocked_since = now, [], None
 
-    def update(self, now, priority_pose):
+    def update(self, now, priority_pose, blocking=True):
+        """Record the pose of the priority robot; `blocking`: the yielding robot is in its way."""
         self.track.append((now, priority_pose))
         self.track = [(t, p) for t, p in self.track if now - t <= self.window]
+        if not blocking:
+            self.blocked_since = None
+        elif self.blocked_since is None:
+            self.blocked_since = now
 
     def waited(self, now):
         return 0.0 if self.started is None else now - self.started
 
     def deadlocked(self, now):
-        if self.started is None or self.waited(now) < self.timeout or not self.track:
+        if (self.started is None or self.blocked_since is None
+                or now - self.blocked_since < self.timeout or not self.track):
             return False
         if now - self.track[0][0] < self.window * 0.8:
             return False               # the history is not sufficient yet

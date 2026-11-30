@@ -205,8 +205,8 @@ states of the robot, from the fleet agent, are: `IDLE`, `TASK_ASSIGNED`,
 | zone (pickup, shelf, home) | a robot goes to a place with a reserved zone, or a different robot holds or is in the zone; or the path of a robot leads into the zone of a robot that works there | **one decision for each pair** (arbiter, below): the robot without the priority waits (outside the zone if it has not entered); the robot with the priority goes on, it is never paused for an intruder; the coordinator sends an idle occupant to home |
 | path / head-on / intersection | the two robots navigate, and the Nav2 path of one robot (next 5 m) comes in 2.2 m of the other robot or its path | priority rules → the robot that gives way pauses; it continues when the path of the priority robot does not touch its position or its route, and the robots are more than 3 m apart |
 | blocked path (stationary robot) | (not a coordination conflict) | Nav2 sees the robot with the front or rear LiDAR and makes a new path around it |
-| reverse motion into a different robot | the rear state of the robot is STOP during a manoeuvre, and the other robot is behind it | the robot behind gives way; after 8 s the coordinator sends it to its wait location (home); the robot in reverse continues when its rear is clear |
-| deadlock | the robot that gives way waited more than 40 s, and the priority robot moved less than 0.3 m in 15 s | 1) the robot that gives way moves back 1 m (only if its rear LiDAR is clear); 2) the right of way changes one time; 3) ESCALATED (reported, no blind manoeuvre) |
+| reverse motion into a different robot | the rear state of the robot is STOP during a manoeuvre, and the other robot is behind it | the robot behind gives way and goes beside the way at once (a free place at least 3.2 m from the line behind the reversing robot, `rear_points`); only if there is no free place, it goes to its wait location (home) after 8 s; the robot in reverse continues when its rear is clear |
+| deadlock | the robot that gives way **stands on the path** of the priority robot, the priority robot wants to move (it navigates, it is not picking or placing) and moved less than 0.2 m in 6 s, for 8 s (`DeadlockMonitor`: a robot that waits out of the way is never a deadlock) | 1) the robot that gives way moves back 1 m (only if its rear LiDAR is clear); 2) the right of way changes one time; 3) ESCALATED (reported, no blind manoeuvre) |
 
 Priority rules (a strict order, the first rule that differs decides; `choose_priority` in
 `conflicts.py`):
@@ -308,14 +308,22 @@ other robot could not pass it, and the mission waited until the 600 s timeout al
 were delivered. Now the mission is complete 90 s after the last task even if a robot is not
 home (a warning names the robot). A normal drive home takes 15 to 30 s.
 
-What was tried before and did not work (Gazebo, `racks_pick`, 3 runs each; the changes are in
-`git stash`): a deadlock only while the yielding robot stands on the path (5-8 s instead of 40 s):
-210 s, 387 s and one run without a result; an idle robot that does not drive home while a robot
-works near it, but stands in the aisle: 328 s, 359 s and one run without a result (its position
-was in the aisle; Nav2 of the other robot needed 400 s for 5 m). One bug was found: when a path
-conflict becomes `DEADLOCK`, `detect_conflicts` does not count it as open (it checks `PATH` and
-`HEAD_ON`), and a second conflict with the opposite priority is created for the pair (this is
-still open, the 40 s timers hide it).
+**The deadlock test depends on the cause, not on the age (8 s, was 40 s).** Before the pull over,
+a shorter timer made racks_pick worse (210 s, 387 s and a run without a result): the robot that
+gave way stood in the aisle and a deadlock was declared while it only waited. Now the robots
+move out of the way, and the test is only true while the robot that gives way is on the path of a
+priority robot that wants to move and cannot. In 20 Gazebo runs after the change no deadlock was
+declared. The 8 s test is a last resort (the pull over solves the normal cases). The bug that
+the conflict became `DEADLOCK` and `detect_conflicts` did not count it as open (a second
+conflict with the opposite priority was made for the pair) is fixed: kinds `PATH`, `HEAD_ON` and
+`DEADLOCK` are open conflicts. An idle robot that stands in the aisle and does not drive home
+(tried alone) made things worse: 328 s, 359 s and one run without a result.
+
+**The first plan waits for every robot (`start_grace`, 20 s).** The robots become ready one after
+the other. In some `racks` runs forklift_1 was ready 2 s before forklift_2, got all three tasks
+at once, and forklift_2 waited at the rack zone: 190 to 244 s instead of 146 s. The coordinator
+now makes the first plan when every robot is ready (at most 20 s). `racks`, 5 of 5 runs after the
+change: 144.2 to 160.8 s.
 
 **Places at one position are one zone (`build_zones`).** The lower and the upper deck of a rack
 have the same staging pose. Their zones had different ids, thus two robots could work at the

@@ -294,8 +294,8 @@ class FleetAgent(Node):
         exclude = []
         for stamp, m in self.peers.values():
             if self.now() - stamp <= self.peer_timeout:
-                for d in (-0.6, 0.0, 0.6, 1.2, 1.8):
-                    exclude.append((m.x + d * math.cos(m.yaw), m.y + d * math.sin(m.yaw), 0.8))
+                for d in (-1.2, -0.6, 0.0, 0.6, 1.2, 1.8, 2.4):
+                    exclude.append((m.x + d * math.cos(m.yaw), m.y + d * math.sin(m.yaw), 1.0))
         pts = scan_points(list(msg.ranges), msg.angle_min, msg.angle_increment, pose,
                           self.lidar_x, max(msg.range_min, 0.3), min(msg.range_max, 10.0))
         found = detect_humans(pts, self.cmap, exclude)

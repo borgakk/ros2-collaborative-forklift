@@ -325,7 +325,7 @@ at once, and forklift_2 waited at the rack zone: 190 to 244 s instead of 146 s. 
 now makes the first plan when every robot is ready (at most 20 s). `racks`, 5 of 5 runs after the
 change: 144.2 to 160.8 s.
 
-**People (`humans.py`, off by default: `humans: true` in `fleet.yaml`).** Each fleet agent finds
+**People (`humans.py`, on: `humans` in `fleet.yaml`).** Each fleet agent finds
 person-sized clusters (0.15 to 0.7 m) in its `scan_filtered` that the static map, the other
 robots and the pallet places do not explain, and publishes them (`fleet/humans`). The
 coordinator keeps them for 1.5 s (`HumanTracker`). A person is always the priority
@@ -336,10 +336,14 @@ the robot (the collision monitor and the LiDAR stay the last protection).
 Test in Gazebo (a static cylinder with collision, 0.44 m x 1.7 m, spawned in the hall and
 removed 40 s later; actors have no collision and the LiDAR does not see them): forklift_1 stopped
 3 s after the cylinder appeared (detected at (-4.2, -2.2), real (-4.3, -2.4)) and continued 3 s
-after it was removed. **Known problem:** forklift_2 stopped once for a "person" at (2.6, -2.2)
-where nobody was (7 s lost, the mission finished): probably a part of a pallet or of its own
-forks and load. That is why the layer is off by default; find the source (exclude the robot's
-own forks and load, or track a movement) before switching it on. Unit tests: `test_humans.py`.
+after it was removed. **False stops.** Recording a mission without a person: 539 of 542 raw detections are the ends of
+the pallet stringers at the pickup places (the coordinator drops everything within 1.2 m of a
+place); the other 3 were seen in one scan only. A person counts after 3 detections
+(`HumanTracker.min_hits`). One false stop of 5 s remained in 10 mission runs at (0.2, -1.8),
+mid-hall, probably the fork or the load of the other robot; the exclusion circles around a peer
+are now larger (1.0 m, from 1.2 m behind to 2.4 m ahead of its pose). Afterwards: 0 false stops in
+5 runs of racks_east, and 0 in default, racks and racks_pick. The cause of the one stop is not
+proven; watch the `stops for a person` events. Unit tests: `test_humans.py`.
 The next step is a walking person (a model with collision moved by a velocity plugin).
 
 **Places at one position are one zone (`build_zones`).** The lower and the upper deck of a rack

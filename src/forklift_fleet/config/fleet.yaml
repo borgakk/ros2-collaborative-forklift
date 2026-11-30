@@ -62,7 +62,7 @@ fleet_coordinator:
     pullover_max_distance: 14.0
     pullover_cooldown: 5.0         # s: a robot gets a new pull-over place not more often than this
     home_wait_radius: 8.0          # m: a robot without a task does not drive home while another robot works this near
-    humans: false                  # people: robots near a person stop (needs the fleet agent detection; false stops seen, see docs)
+    humans: true                   # people: robots near a person stop (the fleet agents detect people in the LiDAR scan)
     human_radius: 2.5              # m: a robot whose position or path is this near to a person stops
     human_clear_time: 2.0          # s: it continues this long after the person is away
     human_place_exclusion: 1.2     # m: clusters this near a pickup or a destination are pallets, not people

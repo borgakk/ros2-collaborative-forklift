@@ -68,21 +68,29 @@ def detect_humans(points, cmap, exclude=(), min_clear=0.4, gap=0.25, min_points=
 
 
 class HumanTracker:
-    """Keep the people that were seen in the last `timeout` s (merged within `merge` m)."""
+    """
+    Keep the people that were seen in the last `timeout` s (merged within `merge` m).
 
-    def __init__(self, timeout=1.5, merge=0.8):
-        self.timeout, self.merge = timeout, merge
-        self.people = []                 # [(t, (x, y))]
+    A person counts only after `min_hits` detections (the robots report 5 times a second): a
+    ghost of one scan (a pallet edge, a reflection) never stops a robot. In a recording of a
+    mission without any person, 3 of 542 detections were outside the pallet places, and each
+    of them was seen once.
+    """
+
+    def __init__(self, timeout=1.5, merge=0.8, min_hits=3):
+        self.timeout, self.merge, self.min_hits = timeout, merge, min_hits
+        self.people = []                 # [(t, (x, y), hits)]
 
     def update(self, now, detections):
-        self.people = [(t, p) for t, p in self.people if now - t <= self.timeout]
+        self.people = [e for e in self.people if now - e[0] <= self.timeout]
         for d in detections:
-            for i, (t, p) in enumerate(self.people):
+            for i, (t, p, hits) in enumerate(self.people):
                 if math.dist(p, d) <= self.merge:
-                    self.people[i] = (now, d)
+                    self.people[i] = (now, d, hits + 1)
                     break
             else:
-                self.people.append((now, d))
+                self.people.append((now, d, 1))
 
     def positions(self, now):
-        return [p for t, p in self.people if now - t <= self.timeout]
+        return [p for t, p, hits in self.people
+                if now - t <= self.timeout and hits >= self.min_hits]

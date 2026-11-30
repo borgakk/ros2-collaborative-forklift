@@ -142,7 +142,7 @@ class Coordinator(Node):
             ('pullover_clearance', 1.8), ('pullover_corridor', 3.2),
             ('pullover_max_distance', 14.0),
             ('home_wait_radius', 8.0), ('pullover_cooldown', 5.0),
-            ('humans', False), ('human_radius', 2.5), ('human_clear_time', 2.0),
+            ('humans', True), ('human_radius', 2.5), ('human_clear_time', 2.0),
             ('human_place_exclusion', 1.2),
             ('reroute_timeout', 6.0), ('keepout_spacing', 0.2), ('keepout_margin', 0.3),
             ('reroute_stop_distance', 2.2))}

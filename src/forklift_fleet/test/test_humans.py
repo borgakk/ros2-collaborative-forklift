@@ -77,9 +77,18 @@ def test_a_robot_that_the_fleet_knows_is_not_a_person():
 
 
 def test_the_tracker_keeps_a_person_for_a_moment_and_merges_detections():
-    t = HumanTracker(timeout=1.5, merge=0.8)
+    t = HumanTracker(timeout=1.5, merge=0.8, min_hits=3)
     t.update(0.0, [(1.0, 1.0)])
-    t.update(0.5, [(1.3, 1.1)])               # the same person moved
-    assert len(t.positions(0.5)) == 1
-    assert len(t.positions(1.9)) == 1         # seen 1.4 s ago
+    t.update(0.2, [(1.1, 1.0)])
+    t.update(0.4, [(1.3, 1.1)])               # the same person moved
+    assert len(t.positions(0.4)) == 1
+    assert len(t.positions(1.8)) == 1         # seen 1.4 s ago
     assert t.positions(2.1) == []             # gone
+
+
+def test_a_ghost_of_one_scan_is_not_a_person():
+    t = HumanTracker(timeout=1.5, merge=0.8, min_hits=3)
+    t.update(0.0, [(5.0, 5.0)])
+    t.update(0.2, [])
+    t.update(0.4, [(5.0, 5.1)])               # two hits only
+    assert t.positions(0.4) == []

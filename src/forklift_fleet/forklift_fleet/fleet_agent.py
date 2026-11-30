@@ -24,17 +24,20 @@ import math
 import signal
 
 from action_msgs.msg import GoalStatus, GoalStatusArray
+from ament_index_python.packages import get_package_share_directory
+from forklift_fleet.humans import detect_humans, scan_points
+from forklift_fleet.pullover import ClearanceMap
 from forklift_interfaces.msg import ForkState, MissionStatus, RobotStatus, SafetyStatus
-from geometry_msgs.msg import Point, PoseWithCovarianceStamped
+from geometry_msgs.msg import Point, Pose, PoseArray, PoseWithCovarianceStamped
 from lifecycle_msgs.srv import GetState
 from nav_msgs.msg import Odometry, Path
 import numpy as np
 import rclpy
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
-from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+from rclpy.qos import DurabilityPolicy, qos_profile_sensor_data, QoSProfile, ReliabilityPolicy
 from rclpy.time import Time
-from sensor_msgs.msg import PointCloud2
+from sensor_msgs.msg import LaserScan, PointCloud2
 from sensor_msgs_py import point_cloud2
 from std_msgs.msg import Header
 from tf2_ros import Buffer, TransformException, TransformListener
@@ -163,6 +166,22 @@ class FleetAgent(Node):
         self.keepout_timeout = self.declare_parameter('keepout_timeout', 3.0).value
         self.create_subscription(PointCloud2, 'fleet/keepout', self._on_keepout, 10)
         self.create_timer(0.2, self.publish_peers)
+        # People: person-sized clusters of the scan that the map and the other robots do not
+        # explain (humans.py). The coordinator merges them and keeps the robots away from them.
+        self.humans_on = self.declare_parameter('detect_humans', True).value
+        self.lidar_x = self.declare_parameter('lidar_x', 0.25).value
+        self.cmap = None
+        if self.humans_on:
+            try:
+                self.cmap = ClearanceMap.from_yaml(self.declare_parameter(
+                    'map_yaml', get_package_share_directory('forklift_navigation')
+                    + '/maps/warehouse.yaml').value)
+            except Exception as exc:                   # no map: no person detection
+                self.get_logger().warn(f'person detection off: {exc}')
+        self.human_pub = self.create_publisher(PoseArray, 'fleet/humans', 10)
+        self.human_next = 0.0
+        self.create_subscription(LaserScan, 'scan_filtered', self._on_scan,
+                                 qos_profile_sensor_data)
         self.get_logger().info(f'fleet agent for {self.robot_id}: '
                                f'{self.resolve_topic_name("fleet/robot_status")}')
 
@@ -260,6 +279,30 @@ class FleetAgent(Node):
             s.path_ahead = [Point(x=x, y=y) for x, y in
                             path_ahead(self.plan.poses, s.x, s.y)]
         self.pub.publish(s)
+
+    def _on_scan(self, msg):
+        if self.cmap is None or self.now() < self.human_next:
+            return
+        self.human_next = self.now() + 0.2
+        try:
+            t = self.tf.lookup_transform('map', self.base_frame, Time())
+        except TransformException:
+            return
+        pose = (t.transform.translation.x, t.transform.translation.y,
+                yaw_of(t.transform.rotation))
+        # the other robots (body and forks) explain the points near them
+        exclude = []
+        for stamp, m in self.peers.values():
+            if self.now() - stamp <= self.peer_timeout:
+                for d in (-0.6, 0.0, 0.6, 1.2, 1.8):
+                    exclude.append((m.x + d * math.cos(m.yaw), m.y + d * math.sin(m.yaw), 0.8))
+        pts = scan_points(list(msg.ranges), msg.angle_min, msg.angle_increment, pose,
+                          self.lidar_x, max(msg.range_min, 0.3), min(msg.range_max, 10.0))
+        found = detect_humans(pts, self.cmap, exclude)
+        out = PoseArray(header=Header(frame_id='map', stamp=self.get_clock().now().to_msg()))
+        for x, y in found:
+            out.poses.append(Pose(position=Point(x=float(x), y=float(y), z=0.0)))
+        self.human_pub.publish(out)
 
     def _on_keepout(self, msg):
         xyz = point_cloud2.read_points_numpy(msg, field_names=('x', 'y'), skip_nans=True)

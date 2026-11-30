@@ -38,6 +38,7 @@ from forklift_fleet.allocator import (AllocatorConfig, plan, RobotView, straight
 from forklift_fleet.conflicts import (build_zones, Contender, DeadlockMonitor, disc_points,
                                       in_zone, PairArbiter, path_conflict, reroute_verdict,
                                       ReservationTable, task_zones)
+from forklift_fleet.humans import HumanTracker
 from forklift_fleet.pullover import ClearanceMap, find_pullover, segment_distance
 from forklift_fleet.registry import (ACTIVE, DELIVERED, DELIVERY_IN_PROGRESS, PICKED_UP,
                                      PICKUP_IN_PROGRESS, TaskRegistry, TransitionError)
@@ -46,7 +47,7 @@ from forklift_interfaces.msg import (ConflictEvent, FleetStatus, Reservation, Ro
                                      TaskState)
 from forklift_interfaces.srv import ClaimTask
 from forklift_task_manager.mission_config import default_mission_path, load_mission
-from geometry_msgs.msg import PoseStamped
+from geometry_msgs.msg import PoseArray, PoseStamped
 from nav2_msgs.action import BackUp, NavigateToPose
 import rclpy
 from rclpy.action import ActionClient, ActionServer, CancelResponse, GoalResponse
@@ -82,6 +83,7 @@ class Robot:
         self.yields = set()             # conflict ids for which this robot yields
         self.paused = False
         self.pullover_next = 0.0        # no new pull-over before this time (no thrashing)
+        self.human_seen = 0.0           # when a person was last near this robot
         self.home_failures = 0          # home navigations that were not successful
         ns = f'/{robot_id}'
         self.run = ActionClient(node, RunMission, f'{ns}/mission/run')
@@ -140,6 +142,8 @@ class Coordinator(Node):
             ('pullover_clearance', 1.8), ('pullover_corridor', 3.2),
             ('pullover_max_distance', 14.0),
             ('home_wait_radius', 8.0), ('pullover_cooldown', 5.0),
+            ('humans', False), ('human_radius', 2.5), ('human_clear_time', 2.0),
+            ('human_place_exclusion', 1.2),
             ('reroute_timeout', 6.0), ('keepout_spacing', 0.2), ('keepout_margin', 0.3),
             ('reroute_stop_distance', 2.2))}
         # A robot that must give way tries a route around the zone first (the zone is a keep-out
@@ -187,6 +191,10 @@ class Coordinator(Node):
                              durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.status_subs = {rid: self.create_subscription(
             RobotStatus, f'/{rid}/fleet/robot_status', self._on_status, 10) for rid in ids}
+        # People that the robots see (fleet_agent: person-sized clusters of the LiDAR scan).
+        self.tracker = HumanTracker()
+        self.human_subs = [self.create_subscription(PoseArray, f'/{rid}/fleet/humans',
+                                                    self._on_humans, 10) for rid in ids]
         self.create_timer(10.0, self._status_watchdog)
         self.status_pub = self.create_publisher(FleetStatus, '/fleet/status', latched)
         self.conflict_pub = self.create_publisher(ConflictEvent, '/fleet/conflicts', 10)
@@ -243,6 +251,9 @@ class Coordinator(Node):
                 self.destroy_subscription(self.status_subs[rid])
                 self.status_subs[rid] = self.create_subscription(
                     RobotStatus, f'/{rid}/fleet/robot_status', self._on_status, 10)
+
+    def _on_humans(self, msg):
+        self.tracker.update(self.now(), [(p.position.x, p.position.y) for p in msg.poses])
 
     def _on_status(self, msg):
         r = self.robots.get(msg.robot_id)
@@ -317,6 +328,7 @@ class Coordinator(Node):
             self.update_availability(now)
             self.track_tasks()
             await self.manage_zones(now)
+            await self.guard_humans(now)
             await self.detect_conflicts(now)
             await self.pull_over_idle(now)
             await self.resolve_conflicts(now)
@@ -595,24 +607,80 @@ class Coordinator(Node):
 
     def send_pullover(self, r, other, path):
         """Send robot `r` to a free place beside the way of robot `other`. Return the place."""
-        if self.pullover_map is None or r.pose is None or other.pose is None:
+        if other.pose is None:
+            return None
+        zone = self.zones.get(self.target_zone(other))
+        return self.pull_over_from(r, [other.pose] + list(path) + self.intended_points(other),
+                                   [zone] if zone else (), other.id)
+
+    def pull_over_from(self, r, avoid, zones, who):
+        """Send robot `r` to a free place away from the points `avoid`. Return the place."""
+        if self.pullover_map is None or r.pose is None:
             return None
         if r.nav is not None and r.nav[0] == 'pull over':
             return None                         # it is on its way
         if self.now() < r.pullover_next:        # it got a place a moment ago (no thrashing)
             return None
         r.pullover_next = self.now() + self.cfg['pullover_cooldown']
-        zone = self.zones.get(self.target_zone(other))
-        spot = find_pullover(self.pullover_map, r.pose,
-                             [other.pose] + list(path) + self.intended_points(other),
-                             [zone] if zone else (), self.cfg['pullover_clearance'],
-                             self.cfg['pullover_corridor'], self.cfg['pullover_max_distance'])
+        spot = find_pullover(self.pullover_map, r.pose, avoid, zones,
+                             self.cfg['pullover_clearance'], self.cfg['pullover_corridor'],
+                             self.cfg['pullover_max_distance'])
         if spot is None:
-            self.event(f'{r.id} is in the way of {other.id}: no place to pull over', warn=True)
+            self.event(f'{r.id} is in the way of {who}: no place to pull over', warn=True)
             return None
         self.send_nav(r, 'pull over', spot)
-        self.event(f'{r.id} pulls over to ({spot[0]:.1f}, {spot[1]:.1f}) for {other.id}')
+        self.event(f'{r.id} pulls over to ({spot[0]:.1f}, {spot[1]:.1f}) for {who}')
         return spot
+
+    def people(self, now):
+        """Return the positions of the people that are seen now (not at a place with pallets)."""
+        found = self.tracker.positions(now)
+        m = self.mission_cfg
+        if not found or m is None:
+            return found
+        places = [(p.x, p.y) for p in m.pickups.values()] + \
+                 [(d.pose.x, d.pose.y) for d in m.destinations.values()]
+        return [h for h in found
+                if all(math.dist(h, q) > self.cfg['human_place_exclusion'] for q in places)]
+
+    async def guard_humans(self, now):
+        """
+        Stop the robots near a person: a person is always the priority.
+
+        A robot whose position or path is near a person stops.
+
+        It continues `human_clear_time` s after the person is away. A robot without a task that
+        stands near a person goes to a free place away from them. This is a layer above the safety
+        of each robot (the collision monitor and the LiDAR stay the last protection).
+        """
+        if not self.cfg['humans']:
+            return
+        people = self.people(now)
+        for r in self.robots.values():
+            if r.pose is None or r.status is None:
+                continue
+            cid = f'HUMAN:{r.id}'
+            path = [(p.x, p.y) for p in r.status.path_ahead]
+            radius = self.cfg['human_radius']
+            near = [h for h in people
+                    if min([math.dist(h, r.pose)] + [math.dist(h, q) for q in path]) < radius]
+            if near:
+                r.human_seen = now
+                if cid not in r.yields:
+                    where = f'({near[0][0]:.1f}, {near[0][1]:.1f})'
+                    self.event(f'{r.id} stops for a person at {where}', warn=True)
+                    self.report_conflict('HUMAN', ['human', r.id], where, 'human', r.id,
+                                         'a person has the priority', 'ACTIVE', False)
+                    await self.yield_robot(r, cid)
+                if not r.status.mission_running and math.dist(near[0], r.pose) < \
+                        self.cfg['human_radius']:
+                    self.pull_over_from(r, near, (), 'a person')
+            elif cid in r.yields and now - r.human_seen >= self.cfg['human_clear_time']:
+                await self.end_pullover(r)
+                await self.resume_robot(r, cid)
+                self.event(f'{r.id} continues: the person is away')
+                self.report_conflict('HUMAN', ['human', r.id], '', 'human', r.id,
+                                     'the person went away', 'RESOLVED', True)
 
     def make_way(self, c):
         """Send the yielding robot of a path conflict beside the way if it stands in it."""

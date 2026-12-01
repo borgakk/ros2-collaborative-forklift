@@ -344,7 +344,12 @@ mid-hall, probably the fork or the load of the other robot; the exclusion circle
 are now larger (1.0 m, from 1.2 m behind to 2.4 m ahead of its pose). Afterwards: 0 false stops in
 5 runs of racks_east, and 0 in default, racks and racks_pick. The cause of the one stop is not
 proven; watch the `stops for a person` events. Unit tests: `test_humans.py`.
-The next step is a walking person (a model with collision moved by a velocity plugin).
+Walking person (`scripts/person_walk_test.sh`: the same cylinder moved by the Gazebo velocity
+plugin, 0.5 m/s across the hall for 14 s, then standing, then removed): forklift_1 stopped when
+the person came near its path (first position (-5.2, -3.0), the person was at about (-5.5, -3.0)),
+and continued 2 s after the person was farther than 2.5 m from its position and its path. The
+robot that was not near the person did not stop. A person that stands still is a person too: the
+robot waits as long as it is within 2.5 m.
 
 **Places at one position are one zone (`build_zones`).** The lower and the upper deck of a rack
 have the same staging pose. Their zones had different ids, thus two robots could work at the

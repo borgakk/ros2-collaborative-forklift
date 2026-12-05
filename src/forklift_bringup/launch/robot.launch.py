@@ -264,7 +264,7 @@ def robot(context):
         actions.append(include('forklift_navigation', 'navigation.launch.py',
                                mode=navigation_mode, x=arg('x'), y=arg('y'), yaw=arg('yaw'),
                                frame_prefix=prefix, params_file=nav2_params,
-                               footprints_file=footprints_file))
+                               footprints_file=footprints_file, map=arg('map')))
         actions.append(Node(
             package='forklift_control', executable='load_handler', output='screen',
             parameters=[params('forklift_control', 'load_handler.yaml'), sim,
@@ -281,7 +281,7 @@ def robot(context):
         actions.append(Node(
             package='forklift_fleet', executable='fleet_agent', output='screen',
             parameters=[sim, {'robot_id': robot_name, 'frame_prefix': prefix,
-                              'peers': peers or ['']}]))
+                              'peers': peers or [''], 'map_yaml': arg('map')}]))
     return [GroupAction([PushRosNamespace(ns), *actions]) if ns else GroupAction(actions)]
 
 
@@ -301,6 +301,9 @@ def generate_launch_description():
         DeclareLaunchArgument('start_mission', default_value='false'),
         DeclareLaunchArgument('fleet_peers', default_value='',
                               description='other robots (comma-separated namespaces)'),
+        DeclareLaunchArgument('map', default_value=share('forklift_navigation', 'maps',
+                                                         'warehouse.yaml'),
+                              description='Map YAML (Nav2, person detection, pull-over spots)'),
         DeclareLaunchArgument('fleet_agent', default_value='false',
                               description='Report status to a fleet coordinator'),
         OpaqueFunction(function=robot),

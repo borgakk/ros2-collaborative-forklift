@@ -118,6 +118,7 @@ def analyse(csv_path, log_path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('--mission', default='default', help='default | racks | racks_pick | ...')
+    parser.add_argument('--world', default='default', help='default | open')
     parser.add_argument('--timeout', type=float, default=540.0, help='s of wall time')
     parser.add_argument('--out', default='', help='output directory')
     parser.add_argument('--walker-args', default='', help='more arguments of the person script')
@@ -134,7 +135,8 @@ def main():
     logfile = open(log, 'w', encoding='utf-8')
     launch = subprocess.Popen(
         ['ros2', 'launch', 'forklift_bringup', 'multi_sim.launch.py',
-         f'mission:={mission_file(args.mission)}', 'start_mission:=true', 'gui:=false'],
+         f'mission:={mission_file(args.mission)}', f'world:={args.world}',
+         'start_mission:=true', 'gui:=false'],
         stdout=logfile, stderr=subprocess.STDOUT, start_new_session=True)
     time.sleep(25.0)
     bridge = subprocess.Popen(

@@ -50,7 +50,27 @@ def mission_file(context):
     return [SetEnvironmentVariable('FORKLIFT_MISSION_FILE', path)]
 
 
+def world_files(context):
+    """Return (world sdf, map yaml) of world:=default | open (docs/two_robot_carry.md)."""
+    name = LaunchConfiguration('world').perform(context)
+    # The include of gazebo.launch.py replaces `world` by the path of the sdf in this context.
+    name = {'warehouse.sdf': 'default', 'warehouse_open.sdf': 'open'}.get(
+        os.path.basename(name), name)
+    suffix = {'default': '', 'open': '_open'}.get(name)
+    if suffix is None:
+        raise RuntimeError(f'world:={name}: use default or open')
+    return (share('forklift_simulation', 'worlds', f'warehouse{suffix}.sdf'),
+            share('forklift_navigation', 'maps', f'warehouse{suffix}.yaml'))
+
+
+def gazebo(context):
+    world, _ = world_files(context)
+    return [include('forklift_simulation', 'gazebo.launch.py', gui=LaunchConfiguration('gui'),
+                    spawn_robot='false', world=world)]
+
+
 def robots(context):
+    _, map_yaml = world_files(context)
     fleet_file = share('forklift_fleet', 'config', 'fleet.yaml')
     with open(fleet_file, encoding='utf-8') as f:
         cfg = yaml.safe_load(f)['fleet_coordinator']['ros__parameters']
@@ -67,11 +87,11 @@ def robots(context):
                                            if override == 'fleet' else override),
                                perception=LaunchConfiguration('perception'),
                                mission_manager='true', start_mission='false',
-                               fleet_agent='true',
+                               fleet_agent='true', map=map_yaml,
                                fleet_peers=','.join(p for p in cfg['robots'] if p != rid)))
     actions.append(Node(
         package='forklift_fleet', executable='fleet_coordinator', output='screen',
-        parameters=[fleet_file, {'use_sim_time': True,
+        parameters=[fleet_file, {'use_sim_time': True, 'map_yaml': map_yaml,
                                  'autostart': LaunchConfiguration('start_mission')
                                  .perform(context).lower() == 'true'}]))
     return actions
@@ -97,9 +117,11 @@ def generate_launch_description():
         DeclareLaunchArgument('mission', default_value='default',
                               description='default (3 boxes to the shelves) | racks (3 boxes to '
                                           'the two-level racks, docs/racks.md) | a path'),
+        DeclareLaunchArgument('world', default_value='default',
+                              description='default (the warehouse with two columns) | open (no '
+                                          'columns, wide places for the big load)'),
         OpaqueFunction(function=mission_file),
-        include('forklift_simulation', 'gazebo.launch.py', gui=LaunchConfiguration('gui'),
-                spawn_robot='false'),
+        OpaqueFunction(function=gazebo),
         OpaqueFunction(function=robots),
         Node(package='rviz2', executable='rviz2', output='screen',
              arguments=['-d', share('forklift_bringup', 'rviz', 'multi.rviz')],

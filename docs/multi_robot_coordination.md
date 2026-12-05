@@ -333,23 +333,141 @@ coordinator keeps them for 1.5 s (`HumanTracker`). A person is always the priori
 pause, conflict type `HUMAN`) and continues 2 s after the person is away; a robot without a task
 near a person pulls over away from them (`pull_over_from`). This is a layer above the safety of
 the robot (the collision monitor and the LiDAR stay the last protection).
-Test in Gazebo (a static cylinder with collision, 0.44 m x 1.7 m, spawned in the hall and
-removed 40 s later; actors have no collision and the LiDAR does not see them): forklift_1 stopped
-3 s after the cylinder appeared (detected at (-4.2, -2.2), real (-4.3, -2.4)) and continued 3 s
-after it was removed. **False stops.** Recording a mission without a person: 539 of 542 raw detections are the ends of
-the pallet stringers at the pickup places (the coordinator drops everything within 1.2 m of a
-place); the other 3 were seen in one scan only. A person counts after 3 detections
-(`HumanTracker.min_hits`). One false stop of 5 s remained in 10 mission runs at (0.2, -1.8),
-mid-hall, probably the fork or the load of the other robot; the exclusion circles around a peer
-are now larger (1.0 m, from 1.2 m behind to 2.4 m ahead of its pose). Afterwards: 0 false stops in
-5 runs of racks_east, and 0 in default, racks and racks_pick. The cause of the one stop is not
-proven; watch the `stops for a person` events. Unit tests: `test_humans.py`.
-Walking person (`scripts/person_walk_test.sh`: the same cylinder moved by the Gazebo velocity
-plugin, 0.5 m/s across the hall for 14 s, then standing, then removed): forklift_1 stopped when
-the person came near its path (first position (-5.2, -3.0), the person was at about (-5.5, -3.0)),
-and continued 2 s after the person was farther than 2.5 m from its position and its path. The
-robot that was not near the person did not stop. A person that stands still is a person too: the
-robot waits as long as it is within 2.5 m.
+**A person and the robots: the robots get out of the way at once.** `HumanTracker` estimates the
+velocity of each person and keeps a trail of the places where people walked (90 s). A robot stops
+if a person is within 2.5 m of its position or its path, or if its body (with the forks) is within
+1.6 m of the straight way that a walking person goes in the next 6 s (`predicted_way`). A stopped
+robot that can move (not while it picks or places) goes **at once** (a pause of 1 s between two
+pull overs) to a free place that is at least 2.2 m from that way and from the trail, and 3.2 m
+from the other robots and their ways if there is such a place (a spot next to the other robot in
+one narrow aisle jammed two robots). It does this also for a person who stands in front of it
+(within 2.2 m): the person waits for the forklift and the forklift waited for the person, and
+they stood for ever. It continues 1.5 s after the person is away, with a new plan from where it
+is. The spot never lies within 2.2 m of a person who is seen now or was seen in the last 10 s,
+whatever the reason of the pull over (a REAR_BLOCKED pull over once sent a forklift to a spot
+0.6 m from a person who stood still: it stopped 0.2 m from them and both waited 180 s). A robot that
+is on its way to a spot next to a person gets a new spot. The places where a person walked count
+for 20 s (`human_trail`); with 90 s a roaming person covered the whole hall and there was no spot at
+all. It never lies inside the zone where another robot works: with a second try that dropped the
+other robot, a forklift took a spot 1 m from the alignment pose of a robot that placed a box at
+SHELF_01, the alignment timed out and the mission of that robot failed.
+
+**The swing of the forks.** A forklift that turns on the spot beside a person who stands still swings
+its forks (1.45 m + the person) into them: two runs in four came within 0.2 m. A person within
+`human_swing` (1.8 m) of a robot: the robot does not turn on the spot. It cancels a pull over,
+backs up 1.0 m straight (`human_backup`, the rear LiDAR guards it, once for each meeting) and goes
+to a free place after that. A robot does not drive home or park while a person is, or was in the
+last 20 s, within 2.6 m of its home (the front LiDAR does not see a person at its side); the mission
+does not wait for that. After an escalated or a repeated deadlock the robot that gives way goes to
+a free place away from the robot with the priority (`separate`).
+
+**Limits.** (1) A person who walks across the lane of a robot for ever stops it for ever (a test
+with a short line across a lane: a robot waited 56 s). People stop and walk away; the test person
+rests 1 to 3 s at each goal. (2) A person who rests where a robot must work (a rack, a
+pickup) holds the work. (3) A robot that picks or places cannot move: the person waits. (4) A person
+who comes round a corner at a short distance is reached by the collision monitor, not by this
+layer. (5) The front LiDAR does not see a person at the side or behind. (6) A bag or a barrel of
+the size of a person is a person for it. Unit tests: `test_humans.py`.
+
+**The person in the tests (`scripts/person_walker.py`, `person_roamer.py`, `person_test.py`).**
+Gazebo actors (the animated walking people of Fuel) were tried and dropped: the LiDAR of Gazebo
+senses what is rendered, and it does not see an actor; an actor cannot be stopped, moved from
+outside (it jumps back) or replaced in a running simulation (the window froze); a cylinder next
+to it did not stay with it. The test person is one static model, a block figure (boxes: legs,
+trunk, arms, head), that the LiDAR senses and the viewer sees, moved at 20 Hz with the pose
+service (`ros_gz_bridge`). Two walkers:
+- `person_walker.py` walks to and fro on a line (-7, 0.8) - (6, 0.8) and rests 2 s at the ends.
+- `person_roamer.py` (the better test) picks a random goal on the map (at least 5 m away, free in
+  the static map, 0.9 m of clearance, not at a pallet place or a rack) and walks a route that an A*
+  search plans on the grid of the map (0.25 m cells, a wall margin of 0.6 m, a straight-line
+  shortcut). It rests 1 to 3 s at a goal. It checks the next 1.6 m of its route against the real
+  outline of the forklifts (body, mast, forks): it stops 0.7 m from an outline, waits 3 s, plans a
+  new route around the forklifts, and after 15 s of waiting it takes another goal. If a forklift
+  comes closer than 0.7 m it steps away from it (the direction that makes the distance longest),
+  then plans again (before this, a person inside the keep-out zone of a forklift waited 180 s,
+  because no route existed from there). It never walks through a forklift. `--seed N` makes the
+  goals repeatable (the timing of a run is not).
+
+`python3 scripts/person_test.py --mission <name> [--walker person_roamer.py
+--walker-args=--seed=3]` runs the fleet and the person in Gazebo without a window and prints the
+shortest distance from the centre of the person to the outline of a forklift, near misses
+(< 0.5 m), the time of touching (< 0.25 m, the radius of the person), seconds that a forklift
+turned on the spot, the reactions of the coordinator and the result of the mission (`RESULT: PASS`
+if the person never touched a forklift and the mission ended). `--walker-args=--ghost` runs the
+same without a person (only the log): a baseline.
+
+**Results.** Without a person: `default` 118 s, `racks_pick` 140 s (4 of 4 runs: 140 to 141 s, no
+localization loss, no stall), `racks_east` 133 s. With the roaming person (the last version, one
+run for each seed; times in s):
+
+| mission | seed 1 | seed 2 | seed 3 | seed 4 | touching |
+|---|---|---|---|---|---|
+| `racks_pick` | 157 | 242 | 185 | 164 | 0.0 s in 4 of 4 |
+| `racks_east` | 265 | 3 boxes at about 265, mission record after the time limit | - | - | 0.0 s in 2 of 2 |
+| `default` | 152 | 128 | - | - | 0.0 s in 2 of 2 |
+
+The closest a forklift outline came to the centre of the person: 0.44 to 0.82 m. The person costs
+10 to 100 % of the time of a mission, and the spread between two runs of the same seed is large
+(`racks_pick` seed 2: 148 s and 242 s). Findings of this series:
+- A REAR_BLOCKED pull over sent a forklift to a spot 0.6 m from a person who stood still: the
+  person was 0.2 m from the fork tips for 180 s. Every pull over now keeps away from people, and a
+  pull over to a spot next to a person is replaced.
+- `HumanTracker.trail()` cut its own history (the 20 s query of `person_near_home` deleted the 90 s
+  memory). It does not any more; the places where a person walked count for 20 s (`human_trail`),
+  because with 90 s a roaming person covered the hall and 17 pull overs found no spot.
+- A forklift with a load that pulled over for a person who walked across its way turned about 180
+  degrees with the load, the pull over ended when the person was away, and the forklift stood
+  in front of a column in the middle of the hall: Nav2 did not get it out for 140 to 200 s
+  (`racks_pick` seeds 1 and 3, 3 of 8 runs in two versions). A robot with a load now only stops
+  for a person who walks across its way; it pulls over only for a person who stands within 2.2 m
+  of it. Seed 3 did not finish in two runs before, and finished (185 s) after.
+- `racks_east` seed 5 (236 s): forklift_2 moved a little at the start (0.4 m, 0.6 rad), then stood for
+  130 s. AMCL updates its particles only when the robot moves, so the cloud stayed wide (variance of y
+  0.239 m^2, the limit of LOCALIZE is 0.05), LOCALIZE failed three times, the robot was benched and
+  forklift_1 did its box. The fleet agent now asks AMCL for an update without motion each second
+  while the robot stands and the variance is above 0.04 m^2 (`request_nomotion_update`,
+  `needs_nomotion_update`). This is **not yet verified in a run that had the failure**: the next
+  seeds (7 and 8, 167 and 181 s) did not show it, and the simulator stopped working before more
+  runs (see below).
+- A forklift needs about 3 to 4 s to turn on the spot without a person (the fine alignment before a
+  pickup or a placement); the part of the person is small.
+
+Second series after the fixes (seeds 4 to 7, one run each, the simulator working again):
+
+| mission | seed 4 | seed 5 | seed 6 | seed 7 | touching |
+|---|---|---|---|---|---|
+| `racks_pick` | 166 | 129 | 181 (see below) | 168 | 0.0 s in 3 of 4; 0.1 s in seed 6 |
+| `default` | 122 | 134 | 137 | 130 | 0.0 s in 4 of 4 |
+| `racks_east` | 148 | 170 | 278 | about 330 | 0.0 s in 4 of 4 |
+
+- The 0.1 s of touching (`racks_pick` seed 6) was in the first second of the run: the test person
+  appeared 0.18 m from forklift_2, which already drove through the hall. A test fault, not a fault
+  of the coordinator. The roamer now waits for the positions of both robots and appears at least
+  4 m from them.
+- `racks_east` seed 5 (170 s, before 236 s with a benched robot) ran without a LOCALIZE failure. A
+  "not localized" message of one to two seconds while a robot drove (seeds 7 and 5) did not bench
+  anybody. The AMCL fix is therefore not disproved, but also not proved: the failure itself did
+  not come again.
+- `racks_east` seeds 6 and 7 were slow for one reason: forklift_1, with the box for the east rack,
+  stood 100 to 130 s in the middle of the hall (seed 6 at (-1.6, -1.47), 1.47 m from the column at
+  (-1.5, 0); seed 7 at (-2.19, 1.52)) with `rear_safety` reporting "obstacle inside the rear swing
+  radius: rotation blocked": the robot had to turn in place for the next part of its path and the
+  rear safety did not allow it. Each stop for a person cancels the Nav2 goal and starts a new one
+  (9 times in 100 s in seed 6), which restarts the progress check (15 s) of Nav2, so its recovery
+  came late (seed 6: "Failed to make progress" only after the person was far away). Without the
+  person this pose did not appear in 4 of 4 baseline runs. No contact, but 2 of 4 runs of this
+  mission took more than twice as long.
+
+Not solved: when a robot stops in the middle of the hall, Nav2 can need long to get out of an
+awkward pose near a column (a stall of 100 to 200 s was seen, only with a person). The coordinator
+has no stuck detection, by design (see the deadlock section). A cause-based remedy would be to
+react to the rear state "rotation blocked" (drive straight out of the swing zone), but the
+direction in which the robot can leave depends on the obstacle (in seed 7 the obstacle behind the
+robot was not identified), so it is not built. `racks_east` is slow with a person (148 to 330 s
+against 133 s). Each setting was run once or twice; this is not a statistic.
+
+Switched off, because it did not help in Gazebo: a pull-over spot that avoids a turn
+(`pullover_turn_cost`, 0 = off).
 
 **Places at one position are one zone (`build_zones`).** The lower and the upper deck of a rack
 have the same staging pose. Their zones had different ids, thus two robots could work at the

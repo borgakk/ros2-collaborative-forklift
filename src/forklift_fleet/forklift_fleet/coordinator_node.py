@@ -38,7 +38,7 @@ from forklift_fleet.allocator import (AllocatorConfig, plan, RobotView, straight
 from forklift_fleet.conflicts import (build_zones, Contender, DeadlockMonitor, disc_points,
                                       in_zone, PairArbiter, path_conflict, reroute_verdict,
                                       ReservationTable, task_zones)
-from forklift_fleet.humans import HumanTracker
+from forklift_fleet.humans import HumanTracker, predicted_way
 from forklift_fleet.pullover import ClearanceMap, find_pullover, segment_distance
 from forklift_fleet.registry import (ACTIVE, DELIVERED, DELIVERY_IN_PROGRESS, PICKED_UP,
                                      PICKUP_IN_PROGRESS, TaskRegistry, TransitionError)
@@ -84,6 +84,7 @@ class Robot:
         self.paused = False
         self.pullover_next = 0.0        # no new pull-over before this time (no thrashing)
         self.human_seen = 0.0           # when a person was last near this robot
+        self.human_backups = 0          # backups for a person in this meeting (one is enough)
         self.home_failures = 0          # home navigations that were not successful
         ns = f'/{robot_id}'
         self.run = ActionClient(node, RunMission, f'{ns}/mission/run')
@@ -142,7 +143,13 @@ class Coordinator(Node):
             ('pullover_clearance', 1.8), ('pullover_corridor', 3.2),
             ('pullover_max_distance', 14.0),
             ('home_wait_radius', 8.0), ('pullover_cooldown', 5.0),
-            ('humans', True), ('human_radius', 2.5), ('human_clear_time', 2.0),
+            ('humans', True), ('human_radius', 2.5), ('human_clear_time', 1.5),
+            ('human_horizon', 6.0), ('human_way_clear', 1.6), ('human_corridor', 2.2),
+            ('human_reach', 2.2), ('human_cooldown', 1.0), ('human_home_clear', 2.6),
+            ('human_trail', 20.0),
+            ('human_backup', 1.0), ('human_backup_speed', 0.4), ('human_swing', 1.8),
+            ('pullover_turn_cost', 0.0),
+            ('human_soft', True), ('human_hard', 1.5),
             ('human_place_exclusion', 1.2),
             ('reroute_timeout', 6.0), ('keepout_spacing', 0.2), ('keepout_margin', 0.3),
             ('reroute_stop_distance', 2.2))}
@@ -554,7 +561,7 @@ class Coordinator(Node):
             if not r.dispatching and not r.mission and r.nav is None and not r.yields and \
                     not any(t.reserved_for == r.id for t in self.registry.unassigned()) and \
                     not self.home(r) and r.home_failures < self.cfg['home_attempts'] and \
-                    not self.busy_robot_near(r):
+                    not self.busy_robot_near(r) and not self.person_near_home(r):
                 self.send_nav(r, 'home', r.home)
 
     # ------------------------------------------------------------------ pull over
@@ -613,18 +620,42 @@ class Coordinator(Node):
         return self.pull_over_from(r, [other.pose] + list(path) + self.intended_points(other),
                                    [zone] if zone else (), other.id)
 
-    def pull_over_from(self, r, avoid, zones, who):
-        """Send robot `r` to a free place away from the points `avoid`. Return the place."""
+    def pull_over_from(self, r, avoid, zones, who, corridor=None, fallback=None,
+                       cooldown=None):
+        """
+        Send robot `r` to a free place away from the points `avoid`. Return the place.
+
+        fallback: [(avoid, corridor)] for more tries if the first finds no place.
+        """
         if self.pullover_map is None or r.pose is None:
             return None
+        now = self.now()
+        # A place never lies next to a person (whatever the reason of the pull over): the
+        # people seen now and the places where they were in the last 10 s.
+        persons = self.people(now) + self.tracker.trail(now, 10.0) if self.cfg['humans'] else []
         if r.nav is not None and r.nav[0] == 'pull over':
-            return None                         # it is on its way
-        if self.now() < r.pullover_next:        # it got a place a moment ago (no thrashing)
+            # on its way, unless its place is next to a person (then a new place)
+            if not any(math.dist(r.nav[1][:2], h) < self.cfg['human_corridor'] for h in persons):
+                return None
+        if now < r.pullover_next:               # it got a place a moment ago (no thrashing)
             return None
-        r.pullover_next = self.now() + self.cfg['pullover_cooldown']
-        spot = find_pullover(self.pullover_map, r.pose, avoid, zones,
-                             self.cfg['pullover_clearance'], self.cfg['pullover_corridor'],
-                             self.cfg['pullover_max_distance'])
+        r.pullover_next = now + (self.cfg['pullover_cooldown'] if cooldown is None
+                                 else cooldown)
+        if persons and not any(h in avoid for h in persons):
+            avoid = list(avoid) + persons
+            fallback = [(list(pts) + persons, clear) for pts, clear in fallback or []] + [
+                (list(avoid), self.cfg['human_corridor'])]
+        tries = [(avoid, corridor or self.cfg['pullover_corridor'])] + list(fallback or [])
+        spot = None
+        for points, clear in tries:
+            spot = find_pullover(self.pullover_map, r.pose, points, zones,
+                                 self.cfg['pullover_clearance'], clear,
+                                 self.cfg['pullover_max_distance'],
+                                 heading=(r.status.yaw if r.status is not None
+                                          and self.cfg['pullover_turn_cost'] > 0 else None),
+                                 turn_cost=self.cfg['pullover_turn_cost'])
+            if spot is not None:
+                break
         if spot is None:
             self.event(f'{r.id} is in the way of {who}: no place to pull over', warn=True)
             return None
@@ -643,27 +674,90 @@ class Coordinator(Node):
         return [h for h in found
                 if all(math.dist(h, q) > self.cfg['human_place_exclusion'] for q in places)]
 
+    def person_near_home(self, r):
+        """
+        Return True if a person stands (or stood a moment ago) near the home of robot `r`.
+
+        The robot does not park next to a person: the swing of its forks is 1.45 m, and its
+        front LiDAR does not see a person at its side. The places where a person was seen in
+        the last 20 s count too (a person who rests there is not always in view).
+        """
+        now = self.now()
+        points = self.people(now) + self.tracker.trail(now, 20.0)
+        return any(math.dist(h, r.home[:2]) < self.cfg['human_home_clear'] for h in points)
+
+    def zones_of_others(self, r):
+        """Return the zones where the other robots work: a spot must not be inside."""
+        zones = []
+        for o in self.robots.values():
+            zone = self.zones.get(self.target_zone(o)) if o is not r else None
+            if zone and o.pose is not None and math.dist(o.pose, zone[:2]) < zone[2] + 1.5:
+                zones.append(zone)
+        return zones
+
+    def avoid_robots(self, r):
+        """Return the poses and the ways of the other robots near `r` (a spot must be far)."""
+        points = []
+        for o in self.robots.values():
+            if o is r or o.pose is None or r.pose is None or math.dist(o.pose, r.pose) > 12.0:
+                continue
+            points.append(o.pose)
+            if o.status is not None:
+                points += [(q.x, q.y) for q in o.status.path_ahead]
+            points += self.intended_points(o)
+        return points
+
     async def guard_humans(self, now):
         """
         Stop the robots near a person: a person is always the priority.
 
-        A robot whose position or path is near a person stops.
-
-        It continues `human_clear_time` s after the person is away. A robot without a task that
-        stands near a person goes to a free place away from them. This is a layer above the safety
-        of each robot (the collision monitor and the LiDAR stay the last protection).
+        A robot whose position or path is near a person, or whose body is on the way that a
+        walking person goes in the next seconds, stops. It continues `human_clear_time` s after
+        the person is away. A robot that can move goes to a free place away from the person.
+        This is a layer above the safety of each robot (the collision monitor and the LiDAR stay
+        the last protection).
         """
         if not self.cfg['humans']:
             return
         people = self.people(now)
+        tracks = [(p, v) for p, v in self.tracker.tracks(now) if p in people]
         for r in self.robots.values():
             if r.pose is None or r.status is None:
                 continue
             cid = f'HUMAN:{r.id}'
             path = [(p.x, p.y) for p in r.status.path_ahead]
             radius = self.cfg['human_radius']
-            near = [h for h in people
-                    if min([math.dist(h, r.pose)] + [math.dist(h, q) for q in path]) < radius]
+            velocity = dict(tracks)
+            cy, sy = math.cos(r.status.yaw), math.sin(r.status.yaw)
+            body = [(r.pose[0] + d * cy, r.pose[1] + d * sy)
+                    for d in (-0.8, -0.4, 0.0, 0.4, 0.8, 1.2, 1.6, 2.0)]
+            ahead_path = [q for q in path if math.dist(q, r.pose) < 4.0]
+            near = []
+            for h in people:
+                if min([math.dist(h, r.pose)] + [math.dist(h, q) for q in path]) >= radius:
+                    continue
+                v = velocity.get(h, (0.0, 0.0))
+                if not self.cfg['human_soft'] or math.hypot(*v) < 0.25:
+                    near.append(h)            # a person who stands: the robot waits (as before)
+                    continue
+                # A walking person who is near: the robot stops only if the person is very
+                # close, or goes towards its body or its next metres of path. A person who walks
+                # past or away does not stop it (it lost 10 s for each crossing).
+                pts = predicted_way(h, v, self.cfg['human_horizon'])
+                clear = self.cfg['human_way_clear']
+                on_course = pts and min(math.dist(q, b) for q in pts
+                                        for b in body + ahead_path) < clear
+                if on_course or min(math.dist(h, b) for b in body) < self.cfg['human_hard']:
+                    near.append(h)
+            # A person who walks towards the robot: its body (the forks too) is on the way of the
+            # person in the next seconds -> it stops and goes away from that way.
+            way = []
+            for pos, vel in tracks:
+                pts = predicted_way(pos, vel, self.cfg['human_horizon'])
+                if pts and math.dist(pos, r.pose) < 8.0 and min(
+                        math.dist(b, q) for b in body for q in pts) < self.cfg['human_way_clear']:
+                    way += pts
+                    near = near or [pos]
             if near:
                 r.human_seen = now
                 if cid not in r.yields:
@@ -672,12 +766,49 @@ class Coordinator(Node):
                     self.report_conflict('HUMAN', ['human', r.id], where, 'human', r.id,
                                          'a person has the priority', 'ACTIVE', False)
                     await self.yield_robot(r, cid)
-                if not r.status.mission_running and math.dist(near[0], r.pose) < \
-                        self.cfg['human_radius']:
-                    self.pull_over_from(r, near, (), 'a person')
+                manipulating = r.status.state in ('PICKING', 'PLACING')
+                # The person who stands in front of the robot waits for it, and the robot waits
+                # for the person: it must go away at once (a new route to a free place), not
+                # wait. A robot that picks or places cannot move: the person waits.
+                reach = min(math.dist(h, b) for h in near for b in body)
+                # A person inside the swing of the forks (1.45 m + the person): the robot must not
+                # turn on the spot (the forks swing towards the person: two runs in four came
+                # within 0.2 m of a person that stood still, while the forklift turned 80 degrees
+                # in the same place). It cancels a pull over (a turn), backs up straight (the rear
+                # LiDAR guards it) and goes to a free place after that, when the person is farther.
+                swing = min(math.dist(h, r.pose) for h in near) < self.cfg['human_swing']
+                if swing and not manipulating and self.cfg['human_backup'] > 0:
+                    if r.nav is not None and r.nav[0] == 'pull over':
+                        await self.end_pullover(r)
+                    if (r.status.rear_state in ('CLEAR', 'WARN') and r.human_backups < 1
+                            and self.now() >= r.pullover_next):
+                        r.human_backups += 1
+                        dist, speed = self.cfg['human_backup'], self.cfg['human_backup_speed']
+                        if self.send_backup(r, dist, speed):
+                            r.pullover_next = self.now() + dist / speed + 1.0
+                            self.event(f'{r.id} backs up {dist:.1f} m for a person (no turn on '
+                                       'the spot)')
+                # A robot with a load does not pull over for a person who only walks across its
+                # way (a stop is enough, the person is gone in seconds): the turn with a load of
+                # 2 m of length left two robots facing a column in the middle of the hall, and
+                # Nav2 did not get them out for 140 to 200 s. A person who stands near it
+                # (within `human_reach`) still makes it go to a free place.
+                elif not manipulating and not (swing and self.cfg['human_backup'] > 0) and (
+                        (way and not r.status.carrying) or reach < self.cfg['human_reach']):
+                    # Away from the way and from the places where people walked (a patrol
+                    # returns), and, if there is such a place, from the other robots and their
+                    # ways (the spot next to a robot in the same narrow aisle jammed two robots).
+                    person = way + near + self.tracker.trail(now, self.cfg['human_trail'])
+                    others = self.avoid_robots(r)
+                    clear = self.cfg['human_corridor']
+                    self.pull_over_from(r, person + others, self.zones_of_others(r), 'a person',
+                                        self.cfg['pullover_corridor'],
+                                        [(person + others, clear), (person, clear)],
+                                        self.cfg['human_cooldown'])
             elif cid in r.yields and now - r.human_seen >= self.cfg['human_clear_time']:
                 await self.end_pullover(r)
                 await self.resume_robot(r, cid)
+                r.human_backups = 0
                 self.event(f'{r.id} continues: the person is away')
                 self.report_conflict('HUMAN', ['human', r.id], '', 'human', r.id,
                                      'the person went away', 'RESOLVED', True)
@@ -867,8 +998,10 @@ class Coordinator(Node):
         # If a robot has no more home attempts, it does not block the completion. The
         # warnings above stay in the record.
         live = [r for r in self.robots.values() if r.available]
-        return all((self.home(r) or r.home_failures >= self.cfg['home_attempts']) and
-                   r.nav is None and r.mission is None and not r.dispatching for r in live)
+        return all((self.home(r) or r.home_failures >= self.cfg['home_attempts']
+                    or self.person_near_home(r)) and
+                   (r.nav is None or self.person_near_home(r)) and r.mission is None
+                   and not r.dispatching for r in live)
 
     # ------------------------------------------------------------------ yielding
 
@@ -1333,6 +1466,13 @@ class Coordinator(Node):
                     c.status = 'ESCALATED'
                     c.recovery += '; unresolved: operator attention'
                     self.event(f'{cid}: ESCALATED', warn=True)
+                    self.separate(c, pr, yl, pa)
+                else:
+                    # still stuck after the escalation (two forklifts head to head near a
+                    # home for 270 s in one run, a person had moved them there): the robot
+                    # that gives way goes to a free place away from the other robot, again and
+                    # again, until the way is free
+                    self.separate(c, pr, yl, pa)
                 c.monitor.start(now)
                 c.kind = 'DEADLOCK'
                 self.publish_conflict(c)
@@ -1340,15 +1480,23 @@ class Coordinator(Node):
                 c.status = 'ESCALATED'
                 self.publish_conflict(c)
 
-    def send_backup(self, r):
+    def separate(self, c, pr, yl, path):
+        """Send the robot that gives way to a free place away from the priority robot."""
+        spot = self.send_pullover(yl, pr, path)
+        if spot:
+            c.recovery = f'{yl.id} goes to a free place beside the way (deadlock)'
+            self.event(f'{c.id}: {c.recovery}', warn=True)
+
+    def send_backup(self, r, distance=None, speed=0.1):
         if not r.backup.server_is_ready():
             self.event(f'{r.id}: backup action unavailable', warn=True)
-            return
+            return False
         goal = BackUp.Goal()
-        goal.target.x = -abs(self.cfg['backoff_distance'])
-        goal.speed = 0.1
+        goal.target.x = -abs(distance or self.cfg['backoff_distance'])
+        goal.speed = speed
         goal.time_allowance.sec = 30
         r.backup.send_goal_async(goal)
+        return True
 
     # ------------------------------------------------------------------ reporting
 

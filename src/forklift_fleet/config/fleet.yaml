@@ -64,7 +64,20 @@ fleet_coordinator:
     home_wait_radius: 8.0          # m: a robot without a task does not drive home while another robot works this near
     humans: true                   # people: robots near a person stop (the fleet agents detect people in the LiDAR scan)
     human_radius: 2.5              # m: a robot whose position or path is this near to a person stops
-    human_clear_time: 2.0          # s: it continues this long after the person is away
+    human_horizon: 6.0             # s: the way that a walking person goes in this time is kept free of robots
+    human_corridor: 2.2            # m: a robot that pulls over for a person goes this far from their way and trail
+    human_way_clear: 1.6           # m: a robot (body and forks) this near to that way stops and pulls over
+    human_reach: 2.2               # m: a person this near to the body of a stopped robot makes it pull over at once
+    human_home_clear: 2.6          # m: a robot does not drive home or park while a person is (or just was) this near to its home
+    human_trail: 20.0              # s: a spot for a pull over also keeps away from the places where a person walked in this time
+    human_soft: true               # a person who walks past or away does not stop a robot (only one on course or very close)
+    human_hard: 1.5                # m: a walking person this near to the body of a robot always stops it
+    human_swing: 1.8               # m: a person this near to a robot (the swing of the forks: 1.45 m + the person) -> no turn on the spot
+    human_backup: 1.0              # m: ... it backs up straight this far instead (0 = off), then it goes to a free place
+    pullover_turn_cost: 0.0        # m per radian: a spot that needs a turn costs more (0 = off: it did not help in Gazebo)
+    human_backup_speed: 0.4        # m/s
+    human_cooldown: 1.0            # s: shortest time between two pull overs of a robot for a person
+    human_clear_time: 1.5          # s: it continues this long after the person is away
     human_place_exclusion: 1.2     # m: clusters this near a pickup or a destination are pallets, not people
     reroute: true                  # a robot that gives way at a zone tries a route around it first (keep-out area)
     reroute_timeout: 6.0           # s: if Nav2 finds no route around the zone in this time, the robot waits

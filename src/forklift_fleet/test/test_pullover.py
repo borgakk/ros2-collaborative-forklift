@@ -74,3 +74,19 @@ def test_the_distance_to_a_segment():
     assert segment_distance((1.0, 1.0), (0.0, 0.0), (2.0, 0.0)) == pytest.approx(1.0)
     assert segment_distance((-1.0, 0.0), (0.0, 0.0), (2.0, 0.0)) == pytest.approx(1.0)  # the end
     assert segment_distance((3.0, 4.0), (0.0, 0.0), (0.0, 0.0)) == pytest.approx(5.0)    # a point
+
+
+def test_a_spot_that_needs_a_small_turn_is_preferred():
+    cmap = hall()
+    pose = (8.0, 6.0)
+    avoid = [(9.5, 6.0)]                 # a person ahead of a robot that looks to +x
+
+    def turn(spot, heading):
+        d = math.atan2(spot[1] - pose[1], spot[0] - pose[0]) - heading
+        return abs(math.atan2(math.sin(d), math.cos(d)))
+    without = find_pullover(cmap, pose, avoid, min_clear=1.0, corridor=2.5, max_distance=6.0)
+    with_turn = find_pullover(cmap, pose, avoid, min_clear=1.0, corridor=2.5, max_distance=6.0,
+                              heading=0.0, turn_cost=3.0)
+    assert without is not None and with_turn is not None
+    assert turn(with_turn, 0.0) <= math.pi / 2 + 0.1      # never a turn to the back
+    assert turn(with_turn, 0.0) <= turn(without, 0.0) + 1e-6

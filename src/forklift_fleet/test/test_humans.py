@@ -2,7 +2,7 @@
 
 import math
 
-from forklift_fleet.humans import detect_humans, HumanTracker, scan_points
+from forklift_fleet.humans import detect_humans, HumanTracker, predicted_way, scan_points
 from forklift_fleet.pullover import ClearanceMap
 import numpy as np
 
@@ -92,3 +92,38 @@ def test_a_ghost_of_one_scan_is_not_a_person():
     t.update(0.2, [])
     t.update(0.4, [(5.0, 5.1)])               # two hits only
     assert t.positions(0.4) == []
+
+
+def test_the_tracker_estimates_the_velocity_and_predicts_the_way():
+    t = HumanTracker(timeout=1.5, merge=0.8, min_hits=3)
+    for i in range(30):                       # a person walks 0.6 m/s along x, 5 detections/s
+        t.update(0.2 * i, [(0.12 * i, 1.5)])
+    (p, v), = t.tracks(0.2 * 29)
+    assert abs(v[0] - 0.6) < 0.1 and abs(v[1]) < 0.05
+    way = predicted_way(p, v, horizon=6.0)
+    assert way[0] == p and way[-1][0] > p[0] + 3.0 and abs(way[-1][1] - 1.5) < 0.2
+
+
+def test_a_person_who_stands_has_no_way():
+    t = HumanTracker()
+    for i in range(10):
+        t.update(0.2 * i, [(2.0, 2.0)])
+    (p, v), = t.tracks(1.8)
+    assert predicted_way(p, v) == []
+
+
+def test_the_trail_keeps_where_a_person_walked_and_forgets_it_later():
+    t = HumanTracker()
+    for i in range(30):
+        t.update(0.2 * i, [(0.12 * i, 1.5)])
+    trail = t.trail(6.0)
+    assert len(trail) >= 6 and min(p[0] for p in trail) < 0.5 and max(p[0] for p in trail) > 3.0
+    assert t.trail(500.0) == []
+
+
+def test_short_trail_query_does_not_forget_the_long_trail():
+    tracker = HumanTracker()
+    for i in range(4):
+        tracker.update(float(i) * 0.2, [(1.0, 1.0)])
+    assert tracker.trail(30.0, 20.0) == []
+    assert len(tracker.trail(30.0, 90.0)) == 1      # a query with a short memory keeps the trail

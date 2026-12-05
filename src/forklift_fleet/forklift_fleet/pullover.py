@@ -78,7 +78,7 @@ def _nearest(points, p):
 
 
 def find_pullover(cmap, pose, avoid_points, avoid_zones=(), min_clear=1.8, corridor=3.2,
-                  max_distance=14.0, path_clear=1.0):
+                  max_distance=14.0, path_clear=1.0, heading=None, turn_cost=1.5):
     """
     Return the (x, y, yaw) of a place for the robot at `pose` (x, y), or None.
 
@@ -87,12 +87,20 @@ def find_pullover(cmap, pose, avoid_points, avoid_zones=(), min_clear=1.8, corri
     `corridor` m from the points and outside the zones (+ 0.5 m). The straight way to it keeps
     `path_clear` m of free space and never comes nearer to the points (it goes away from them).
     The yaw is the direction of the way.
+
+    heading: the yaw of the robot. A spot that the robot reaches by a big turn costs more
+    (`turn_cost` m for each radian): a forklift with long forks turns on the spot to go
+    backwards, and that takes time and looks silly. Without a heading, the nearest spot wins.
     """
     best = None
     start_dist = _nearest(avoid_points, pose)
     for cand in cmap.candidates(min_clear):
         travel = math.dist(pose, cand)
-        if travel > max_distance or (best is not None and travel >= best[0]):
+        cost = travel
+        if heading is not None:
+            turn = math.atan2(cand[1] - pose[1], cand[0] - pose[0]) - heading
+            cost += turn_cost * abs(math.atan2(math.sin(turn), math.cos(turn)))
+        if travel > max_distance or (best is not None and cost >= best[0]):
             continue
         if _nearest(avoid_points, cand) < corridor:
             continue
@@ -100,7 +108,7 @@ def find_pullover(cmap, pose, avoid_points, avoid_zones=(), min_clear=1.8, corri
             continue
         if not _way_is_ok(cmap, pose, cand, avoid_points, start_dist, path_clear):
             continue
-        best = (travel, cand)
+        best = (cost, cand)
     if best is None:
         return None
     cand = best[1]

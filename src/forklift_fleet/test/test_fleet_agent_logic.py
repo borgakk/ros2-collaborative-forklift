@@ -1,6 +1,7 @@
 """Readiness of the Nav2 stack for the dispatch of tasks."""
 
-from forklift_fleet.fleet_agent import NAV_NODES, nav_stack_ready, systems_alive
+from forklift_fleet.fleet_agent import (NAV_NODES, nav_stack_ready, needs_nomotion_update,
+                                        systems_alive)
 
 
 def test_ready_only_if_every_nav2_node_is_active():
@@ -43,3 +44,12 @@ def test_dispatch_cancels_a_navigation_goal_that_is_not_accepted_yet():
     source = inspect.getsource(coordinator_node.Coordinator.dispatch)
     assert 'r.nav[2].cancel_goal_async' not in source, 'the handle can be None'
     assert 'if handle is not None' in source
+
+
+def test_a_standing_robot_with_a_wide_cloud_gets_an_update_without_motion():
+    wide = [0.0] * 36
+    wide[7] = 0.239                                 # variance of y: LOCALIZE failed with it
+    assert needs_nomotion_update(wide, (0.0, 0.0), 0.0, 0.04)
+    assert not needs_nomotion_update(wide, (0.3, 0.0), 0.0, 0.04)    # it drives: AMCL has motion
+    assert not needs_nomotion_update(wide, (0.0, 0.0), 0.5, 0.04)    # it turns
+    assert not needs_nomotion_update([0.0] * 36, (0.0, 0.0), 0.0, 0.04)   # a narrow cloud

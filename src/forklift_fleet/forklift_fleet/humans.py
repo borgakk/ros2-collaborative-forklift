@@ -74,23 +74,56 @@ class HumanTracker:
     A person counts only after `min_hits` detections (the robots report 5 times a second): a
     ghost of one scan (a pallet edge, a reflection) never stops a robot. In a recording of a
     mission without any person, 3 of 542 detections were outside the pallet places, and each
-    of them was seen once.
+    of them was seen once. The tracker also estimates the velocity of each person (smoothed).
     """
 
     def __init__(self, timeout=1.5, merge=0.8, min_hits=3):
         self.timeout, self.merge, self.min_hits = timeout, merge, min_hits
-        self.people = []                 # [(t, (x, y), hits)]
+        self.people = []                 # [(t, (x, y), hits, (vx, vy))]
+        self.history = []                # [(t, (x, y))] where confirmed people walked
 
     def update(self, now, detections):
         self.people = [e for e in self.people if now - e[0] <= self.timeout]
+        self.history = [(t, p) for t, p in self.history if now - t <= 120.0]
         for d in detections:
-            for i, (t, p, hits) in enumerate(self.people):
+            for i, (t, p, hits, v) in enumerate(self.people):
                 if math.dist(p, d) <= self.merge:
-                    self.people[i] = (now, d, hits + 1)
+                    dt = now - t
+                    if dt > 0.05:
+                        v = (0.8 * v[0] + 0.2 * (d[0] - p[0]) / dt,
+                             0.8 * v[1] + 0.2 * (d[1] - p[1]) / dt)
+                    self.people[i] = (now, d, hits + 1, v)
+                    if hits + 1 >= self.min_hits and all(
+                            math.dist(d, q) > 0.4 for _, q in self.history[-200:]):
+                        self.history.append((now, d))
                     break
             else:
-                self.people.append((now, d, 1))
+                self.people.append((now, d, 1, (0.0, 0.0)))
+
+    def trail(self, now, memory=90.0):
+        """Return the points where people walked in the last `memory` s (a patrol comes back)."""
+        return [p for t, p in self.history if now - t <= memory]
 
     def positions(self, now):
-        return [p for t, p, hits in self.people
+        return [p for t, p, hits, v in self.people
                 if now - t <= self.timeout and hits >= self.min_hits]
+
+    def tracks(self, now):
+        """Return [(position, velocity)] of the confirmed people."""
+        return [(p, v) for t, p, hits, v in self.people
+                if now - t <= self.timeout and hits >= self.min_hits]
+
+
+def predicted_way(position, velocity, horizon=6.0, min_speed=0.25, spacing=0.5):
+    """
+    Return the points of the way that a walking person goes in `horizon` s (a straight line).
+
+    A person who stands (speed below `min_speed`) has no way: the list is empty.
+    """
+    speed = math.hypot(*velocity)
+    if speed < min_speed:
+        return []
+    ux, uy = velocity[0] / speed, velocity[1] / speed
+    n = max(1, int(speed * horizon / spacing))
+    return [(position[0] + ux * spacing * i, position[1] + uy * spacing * i)
+            for i in range(n + 1)]

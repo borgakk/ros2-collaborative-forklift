@@ -40,6 +40,7 @@ from rclpy.time import Time
 from sensor_msgs.msg import LaserScan, PointCloud2
 from sensor_msgs_py import point_cloud2
 from std_msgs.msg import Header
+from std_srvs.srv import Empty
 from tf2_ros import Buffer, TransformException, TransformListener
 
 ROBOT_STATE = {
@@ -116,12 +117,23 @@ def systems_alive(now, odom_time, fork_time, max_age=3.0):
     return now - odom_time <= max_age and now - fork_time <= max_age
 
 
+def needs_nomotion_update(covariance, linear, angular, limit, still=0.02):
+    """Return True if the robot stands and the AMCL cloud is wider than `limit` (m^2)."""
+    return (max(covariance[0], covariance[7]) > limit and math.hypot(*linear) < still
+            and abs(angular) < still)
+
+
 class FleetAgent(Node):
 
     def __init__(self):
         super().__init__('fleet_agent')
         self.robot_id = self.declare_parameter('robot_id', 'forklift').value
         self.max_pos_var = self.declare_parameter('max_position_variance', 0.25).value
+        # AMCL updates its particles only when the robot moves. A robot that stands with a
+        # spread cloud (a short move at the start with a person in the scan: variance 0.24 m^2,
+        # LOCALIZE failed 3 times in 130 s) gets an update without motion each second.
+        self.refine_var = self.declare_parameter('refine_position_variance', 0.04).value
+        self.nomotion = self.create_client(Empty, 'request_nomotion_update')
         self.base_frame = self.declare_parameter('frame_prefix', '').value + 'base_footprint'
         self.tf = Buffer()
         self.tf_listener = TransformListener(self.tf, self)
@@ -150,6 +162,7 @@ class FleetAgent(Node):
                             for n in self.nav_nodes}
         self.create_timer(1.0, self._poll_nav_stack)
         self.create_timer(0.5, self.publish)
+        self.create_timer(1.0, self._refine_localization)
         # Outlines of the other robots for the costmaps of this robot.
         self.peer_margin = self.declare_parameter('peer_margin', 0.10).value
         self.peer_latency = self.declare_parameter('peer_latency', 0.5).value
@@ -307,6 +320,15 @@ class FleetAgent(Node):
     def _on_keepout(self, msg):
         xyz = point_cloud2.read_points_numpy(msg, field_names=('x', 'y'), skip_nans=True)
         self.keepout = (self.now(), np.asarray(xyz, dtype=float).reshape(-1, 2))
+
+    def _refine_localization(self):
+        """Ask AMCL for an update without motion while the robot stands and the cloud is wide."""
+        if self.amcl is None or self.odom is None or not self.nomotion.service_is_ready():
+            return
+        v = self.odom.twist.twist
+        if needs_nomotion_update(self.amcl.pose.covariance, (v.linear.x, v.linear.y),
+                                 v.angular.z, self.refine_var):
+            self.nomotion.call_async(Empty.Request())
 
     def publish_peers(self):
         pts = [outline_points(m.x, m.y, m.yaw, self.peer_margin, m.speed * self.peer_latency)

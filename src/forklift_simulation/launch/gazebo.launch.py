@@ -67,16 +67,29 @@ def spawn_loads(context):
         mission_file = LaunchConfiguration('mission_file').perform(context) or \
             default_mission_path()
         mission = load_mission(mission_file)
+        names = []
         for box in mission.boxes:
+            if mission.joint_of(box.box_id) is not None:
+                continue                     # a part of a joint load: one model for all parts
             pose = mission.pickups[box.pickup]
             model = f'qr_load_{box.box_id.lower()}'
             actions.append(_spawn(f'load_{box.box_id.lower()}',
                                   _model_file(models_dir, model, box.payload),
                                   pose.x, pose.y, pose.yaw,
                                   mission.box_pickup_surface_height(box.box_id)))
+            names.append(f'load_{box.box_id.lower()}')
+        # A joint load (two forklifts lift it together) is ONE rigid model at the centre of its parts.
+        for jl in mission.joint_loads:
+            layout = mission.joint_layout(jl)
+            payload = ','.join(mission.box(b).payload for b in jl.parts)
+            model = f'qr_load_{jl.load_id.lower()}'
+            actions.append(_spawn(f'load_{jl.load_id.lower()}',
+                                  _model_file(models_dir, model, payload),
+                                  layout.pose.x, layout.pose.y, layout.pose.yaw,
+                                  mission.box_pickup_surface_height(jl.parts[0])))
+            names.append(f'load_{jl.load_id.lower()}')
         # Ground truth of each load, for evaluation only (the
         # tests make sure that no load is teleported).
-        names = [f'load_{b.box_id.lower()}' for b in mission.boxes]
         actions.append(Node(
             package='ros_gz_bridge', executable='parameter_bridge', name='load_truth_bridge',
             output='screen', parameters=[{'use_sim_time': True}],

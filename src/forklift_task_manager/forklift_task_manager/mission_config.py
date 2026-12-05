@@ -95,6 +95,40 @@ class LoadGeometry:
 
 
 @dataclass(frozen=True)
+class JointLoad:
+    """
+    One rigid load that several forklifts lift together (docs/two_robot_carry.md).
+
+    Each forklift lifts one part like a normal pallet: a part is a box of the mission, with its
+    own pickup, destination and QR code. The parts stand side by side at the same yaw, `spacing`
+    m apart (the body of a forklift is 0.98 m wide), at the pickups and at the destinations.
+    """
+
+    load_id: str
+    parts: tuple          # box ids (the order of the file)
+    mass: float           # kg, the whole load
+
+
+@dataclass(frozen=True)
+class JointLayout:
+    """Where a joint load stands: the pose of its centre, the offset of each part (load y)."""
+
+    pose: Pose2D
+    offsets: dict         # box id -> offset along the load y axis (m)
+    spacing: float        # m between the centres of two neighbours
+
+    @property
+    def span(self):
+        return max(self.offsets.values()) - min(self.offsets.values())
+
+
+# The pallet and the cargo of a joint load reach this far (m) over the outer parts.
+JOINT_PALLET_OVERHANG = 0.2
+JOINT_CARGO_OVERHANG = 0.2
+MIN_JOINT_SPACING = 1.1       # m: two forklifts side by side (body 0.98 m) with a gap
+
+
+@dataclass(frozen=True)
 class PayloadResult:
     """Result of the validation of a decoded QR payload against the mission."""
 
@@ -122,11 +156,28 @@ class MissionConfig:
     destinations: dict
     boxes: tuple          # mission sequence
     pickup_surfaces: dict = field(default_factory=dict)   # place id -> PickupSurface (not floor)
+    joint_loads: tuple = ()                               # JointLoad
 
     def pickup_surface_height(self, place_id):
         """Height of the deck of a pickup place (0.0 = the load stands on the floor)."""
         s = self.pickup_surfaces.get(place_id)
         return s.surface_height if s is not None else 0.0
+
+    def joint_of(self, box_id):
+        """Return the JointLoad that has this box as a part, or None."""
+        for jl in self.joint_loads:
+            if box_id in jl.parts:
+                return jl
+        return None
+
+    def joint_layout(self, jl):
+        """Return the JointLayout of a joint load at its pickups."""
+        return _joint_layout([self.pickups[self.box(b).pickup] for b in jl.parts], jl.parts)
+
+    def joint_destination_layout(self, jl):
+        """Return the JointLayout of a joint load at its destinations."""
+        return _joint_layout([self.destinations[self.box(b).destination].pose
+                              for b in jl.parts], jl.parts)
 
     def box_pickup_surface_height(self, box_id):
         return self.pickup_surface_height(self.box(box_id).pickup)
@@ -187,6 +238,68 @@ class MissionConfig:
                 f'{box_id} is assigned to {known[box_id].destination}, QR says {dest_id}',
                 box_id, dest_id)
         return PayloadResult(True, 'ok', '', box_id, dest_id)
+
+
+def _joint_layout(poses, parts):
+    """Centre pose and offsets of parts that stand side by side (the load frame of the first)."""
+    yaw = poses[0].yaw
+    ux, uy = -math.sin(yaw), math.cos(yaw)                   # the load y axis in the map
+    cx = sum(p.x for p in poses) / len(poses)
+    cy = sum(p.y for p in poses) / len(poses)
+    offsets = {b: (p.x - cx) * ux + (p.y - cy) * uy for b, p in zip(parts, poses)}
+    ordered = sorted(offsets.values())
+    spacing = min(b - a for a, b in zip(ordered, ordered[1:]))
+    return JointLayout(Pose2D(cx, cy, yaw), offsets, spacing)
+
+
+def _check_joint_places(poses, parts, where):
+    """Check that the places of the parts have one yaw, one row (load y axis) and even gaps."""
+    first = poses[0]
+    for b, p in zip(parts, poses):
+        if abs(wrap_angle(p.yaw - first.yaw)) > 1e-3:
+            raise MissionConfigError(f'{where}: part {b} has another yaw than {parts[0]}')
+        along_x = (p.x - first.x) * math.cos(first.yaw) + (p.y - first.y) * math.sin(first.yaw)
+        if abs(along_x) > 1e-3:
+            raise MissionConfigError(f'{where}: part {b} is not in one row with {parts[0]}')
+    layout = _joint_layout(poses, parts)
+    ordered = sorted(layout.offsets.values())
+    gaps = [b - a for a, b in zip(ordered, ordered[1:])]
+    if layout.spacing < MIN_JOINT_SPACING or max(gaps) - min(gaps) > 1e-3:
+        raise MissionConfigError(f'{where}: the parts must be evenly spaced, at least '
+                                 f'{MIN_JOINT_SPACING} m apart (got {gaps})')
+    return layout
+
+
+def _parse_joint_loads(data, boxes, pickups, destinations):
+    joint, used = [], set()
+    for i, entry in enumerate(data or []):
+        where = f'joint_loads[{i}]'
+        parts = tuple(_id(x, f'{where}.parts') for x in _require(entry, 'parts', where))
+        jl = JointLoad(_id(_require(entry, 'id', where), f'{where}.id'), parts,
+                       _number(_require(entry, 'mass', where), f'{where}.mass', positive=True))
+        if len(parts) < 2 or len(set(parts)) != len(parts):
+            raise MissionConfigError(f'{where}: parts must be two or more different boxes')
+        by_id = {b.box_id: b for b in boxes}
+        for b in parts:
+            if b not in by_id:
+                raise MissionConfigError(f'{where}: part {b} is not a box of the mission')
+            if b in used:
+                raise MissionConfigError(f'{where}: part {b} is part of another joint load')
+            used.add(b)
+        pick = _check_joint_places([pickups[by_id[b].pickup] for b in parts], parts,
+                                   f'{where} pickups')
+        dest = _check_joint_places([destinations[by_id[b].destination].pose for b in parts],
+                                   parts, f'{where} destinations')
+        # The load is one rigid body: each part keeps its offset in the load frame (the load
+        # turns by the difference of the yaw of the places, so a part that was on the west
+        # at the pickup may be on the east at the destination).
+        for b in parts:
+            if abs(pick.offsets[b] - dest.offsets[b]) > 1e-3:
+                raise MissionConfigError(
+                    f'{where}: part {b} is {pick.offsets[b]:.2f} m from the centre of the load '
+                    f'at its pickup and {dest.offsets[b]:.2f} m at its destination (rigid body)')
+        joint.append(jl)
+    return tuple(joint)
 
 
 # ---------------------------------------------------------------------------- loading
@@ -310,8 +423,9 @@ def parse_mission(data):
         used_pickups.add(b.pickup)
         boxes.append(b)
 
+    joint_loads = _parse_joint_loads(data.get('joint_loads'), boxes, pickups, destinations)
     return MissionConfig(edge, max_len, load, staging_gap, fork_tip, home, pickups,
-                         destinations, tuple(boxes), pickup_surfaces)
+                         destinations, tuple(boxes), pickup_surfaces, joint_loads)
 
 
 def _read_yaml(path):

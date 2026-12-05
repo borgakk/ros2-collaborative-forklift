@@ -250,3 +250,51 @@ def test_pickup_surface_options_are_validated():
         parse_mission(mutated(pick(surface_height=-0.1)))
     with pytest.raises(MissionConfigError, match='face_offset needs'):
         parse_mission(mutated(pick(face_offset=0.5)))
+
+
+# ---------------------------------------------------------------- joint loads (two forklifts)
+
+CARRY_FILE = MISSION_FILE.parent / 'warehouse_mission_carry.yaml'
+
+
+def carry_data(fn=lambda d: None):
+    from forklift_task_manager.mission_config import read_mission_data
+    data = copy.deepcopy(read_mission_data(CARRY_FILE))
+    fn(data)
+    return data
+
+
+def test_the_carry_mission_has_one_joint_load_of_two_halves_1_2_m_apart():
+    m = load_mission(CARRY_FILE)
+    assert m.box_ids == ('BOX_M1', 'BOX_M2')
+    (jl,) = m.joint_loads
+    assert jl.parts == ('BOX_M1', 'BOX_M2') and jl.mass == pytest.approx(75.0)
+    assert m.joint_of('BOX_M2') is jl and m.joint_of('BOX_A') is None
+    pick, dest = m.joint_layout(jl), m.joint_destination_layout(jl)
+    assert pick.spacing == pytest.approx(1.2) and pick.span == pytest.approx(1.2)
+    assert (pick.pose.x, pick.pose.y) == pytest.approx((0.0, -4.6))
+    assert (dest.pose.x, dest.pose.y) == pytest.approx((0.0, 5.3))
+    # one rigid body: each half keeps its offset in the load frame (the load turns by 180 degrees)
+    assert pick.offsets == pytest.approx(dest.offsets)
+    # so the half of forklift_1 (west at the pickup) is east at the destination
+    west_at_pickup = m.pickups[m.box('BOX_M1').pickup].x < 0
+    east_at_destination = m.destinations[m.box('BOX_M1').destination].pose.x > 0
+    assert west_at_pickup and east_at_destination
+
+
+@pytest.mark.parametrize('mutate, message', [
+    (lambda d: d['joint_loads'][0].update(parts=['BOX_M1']), 'two or more'),
+    (lambda d: d['joint_loads'][0].update(parts=['BOX_M1', 'BOX_X']), 'not a box'),
+    (lambda d: d['pickups']['PICK_BIG_E'].update(yaw=0.0), 'another yaw'),
+    (lambda d: d['pickups']['PICK_BIG_E'].update(y=-4.0), 'not in one row'),
+    (lambda d: (d['pickups']['PICK_BIG_E'].update(x=0.2),
+                d['destinations']['SHELF_BIG_W'].update(x=-0.2)), 'at least'),
+    (lambda d: d['destinations']['SHELF_BIG_E'].update(x=0.9), 'rigid body'),
+    (lambda d: (d['boxes'][0].update(destination='SHELF_BIG_W'),
+                d['boxes'][1].update(destination='SHELF_BIG_E')), 'rigid body'),
+    (lambda d: d['joint_loads'].append(dict(d['joint_loads'][0], id='BIG_2')), 'another joint'),
+    (lambda d: d['joint_loads'][0].update(mass=0), 'mass'),
+])
+def test_invalid_joint_loads_are_rejected(mutate, message):
+    with pytest.raises(MissionConfigError, match=message):
+        parse_mission(carry_data(mutate))

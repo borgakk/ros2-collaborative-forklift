@@ -38,10 +38,12 @@ def test_committed_models_are_up_to_date(regenerated):
         for rel in ('model.sdf', 'model.config'):
             assert filecmp.cmp(out / name / rel, MODELS / name / rel, shallow=False), \
                 f'{name}/{rel} is stale: run scripts/generate_load_models.py'
-        png = f'materials/textures/{name}.png'
-        fresh = cv2.imread(str(out / name / png), 0)
-        committed = cv2.imread(str(MODELS / name / png), 0)
-        assert committed is not None and np.array_equal(fresh, committed), f'{name}: stale'
+        for fresh_png in sorted((out / name / 'materials' / 'textures').glob('*.png')):
+            fresh = cv2.imread(str(fresh_png), 0)
+            committed = cv2.imread(str(MODELS / name / 'materials' / 'textures' / fresh_png.name),
+                                   0)
+            assert committed is not None and np.array_equal(fresh, committed), \
+                f'{fresh_png.name}: stale'
 
 
 def test_every_mission_box_has_a_model_with_its_payload(regenerated):
@@ -50,6 +52,8 @@ def test_every_mission_box_has_a_model_with_its_payload(regenerated):
     assert len(MISSIONS) >= 2, 'the variant missions (warehouse_mission_*.yaml) are not found'
     for mission in MISSIONS:
         for box in mission.boxes:
+            if mission.joint_of(box.box_id):
+                continue                      # a part of a joint load (see the test below)
             name = gen.model_name(box.box_id)
             assert written.get(name) == box.payload
             texture = cv2.imread(str(MODELS / name / 'materials' / 'textures' / f'{name}.png'), 0)
@@ -73,6 +77,7 @@ def test_texture_file_names_are_unique():
 def test_decoys_are_not_valid_mission_payloads(regenerated):
     _, written = regenerated
     mission_models = {gen.model_name(b.box_id) for m in MISSIONS for b in m.boxes}
+    mission_models |= {gen.model_name(j.load_id) for m in MISSIONS for j in m.joint_loads}
     for name, payload in written.items():
         if name not in mission_models:
             assert not MISSION.validate_payload(payload).valid, f'decoy {name} is valid'
@@ -91,3 +96,33 @@ def test_model_geometry_matches_load_config():
     x, _, z = (float(v) for v in label.findtext('pose').split()[:3])
     assert x == pytest.approx(load.qr_center[0] + 0.001)
     assert z == pytest.approx(load.qr_center[2])
+
+
+def test_a_joint_load_is_one_rigid_model_with_a_qr_code_for_each_part(regenerated):
+    """The carry mission: one model, 2.4 m wide, a normal pallet footprint for each forklift."""
+    _, written = regenerated
+    mission = load_mission(gen.DEFAULT_MISSION.parent / 'warehouse_mission_carry.yaml')
+    (jl,) = mission.joint_loads
+    name = gen.model_name(jl.load_id)
+    assert written[name] == ','.join(mission.box(b).payload for b in jl.parts)
+    assert all(gen.model_name(b) not in written for b in jl.parts)       # no model of a part
+    sdf = ET.parse(MODELS / name / 'model.sdf').getroot()
+    cols = {c.get('name'): c for c in sdf.iter('collision')}
+    assert len(cols) == 8                                 # deck, cargo and 3 stringers each half
+    size = lambda n: [float(v) for v in cols[n].find('.//size').text.split()]    # noqa: E731
+    assert size('deck') == pytest.approx([0.8, 2.4, 0.03])
+    assert size('cargo') == pytest.approx([0.6, 2.2, 0.5])
+    load, layout = mission.load, mission.joint_layout(jl)
+    ys = sorted(float(cols[f'stringer_{i}'].findtext('pose').split()[1]) for i in range(6))
+    expected = sorted(c + y for c in layout.offsets.values() for y in load.stringer_y)
+    assert ys == pytest.approx(expected)                  # the pockets of each half: as one pallet
+    assert float(sdf.find('.//inertial/mass').text) == pytest.approx(jl.mass)
+    labels = [v for v in sdf.iter('visual') if v.get('name', '').startswith('qr_label')]
+    assert len(labels) == 2
+    for label, box_id in zip(sorted(labels, key=lambda v: v.get('name')), jl.parts):
+        _, y, z = (float(v) for v in label.findtext('pose').split()[:3])
+        assert y == pytest.approx(layout.offsets[box_id])
+        assert z == pytest.approx(load.qr_center[2])
+        texture = MODELS / name / 'materials' / 'textures' / f'{name}_{box_id.lower()}.png'
+        decoded = cv2.QRCodeDetector().detectAndDecode(cv2.imread(str(texture), 0))[0]
+        assert decoded == mission.box(box_id).payload

@@ -39,7 +39,8 @@ from forklift_fleet.conflicts import (build_zones, Contender, DeadlockMonitor, d
                                       in_zone, PairArbiter, path_conflict, reroute_verdict,
                                       ReservationTable, task_zones)
 from forklift_fleet.humans import HumanTracker, predicted_way
-from forklift_fleet.pullover import ClearanceMap, find_pullover, segment_distance
+from forklift_fleet.pullover import (ClearanceMap, escape_move, find_pullover, segment_distance,
+                                     StallTimer)
 from forklift_fleet.registry import (ACTIVE, DELIVERED, DELIVERY_IN_PROGRESS, PICKED_UP,
                                      PICKUP_IN_PROGRESS, TaskRegistry, TransitionError)
 from forklift_interfaces.action import RunMission
@@ -48,7 +49,7 @@ from forklift_interfaces.msg import (ConflictEvent, FleetStatus, Reservation, Ro
 from forklift_interfaces.srv import ClaimTask
 from forklift_task_manager.mission_config import default_mission_path, load_mission
 from geometry_msgs.msg import PoseArray, PoseStamped
-from nav2_msgs.action import BackUp, NavigateToPose
+from nav2_msgs.action import BackUp, DriveOnHeading, NavigateToPose
 import rclpy
 from rclpy.action import ActionClient, ActionServer, CancelResponse, GoalResponse
 from rclpy.executors import ExternalShutdownException
@@ -85,11 +86,14 @@ class Robot:
         self.pullover_next = 0.0        # no new pull-over before this time (no thrashing)
         self.human_seen = 0.0           # when a person was last near this robot
         self.human_backups = 0          # backups for a person in this meeting (one is enough)
+        self.stall = StallTimer()       # s of navigating without moving (pauses do not count)
+        self.escape_until = 0.0         # end of the straight move that gives room to turn
         self.home_failures = 0          # home navigations that were not successful
         ns = f'/{robot_id}'
         self.run = ActionClient(node, RunMission, f'{ns}/mission/run')
         self.nav_client = ActionClient(node, NavigateToPose, f'{ns}/navigate_to_pose')
         self.backup = ActionClient(node, BackUp, f'{ns}/backup')
+        self.drive = ActionClient(node, DriveOnHeading, f'{ns}/drive_on_heading')
         self.pause_cli = node.create_client(Trigger, f'{ns}/mission/pause')
         self.resume_cli = node.create_client(Trigger, f'{ns}/mission/resume')
 
@@ -149,6 +153,8 @@ class Coordinator(Node):
             ('human_trail', 20.0),
             ('human_backup', 1.0), ('human_backup_speed', 0.4), ('human_swing', 1.8),
             ('pullover_turn_cost', 0.0),
+            ('turn_clear', 1.7), ('escape_after', 8.0), ('escape_speed', 0.2),
+            ('escape_max', 1.2),
             ('human_soft', True), ('human_hard', 1.5),
             ('human_place_exclusion', 1.2),
             ('reroute_timeout', 6.0), ('keepout_spacing', 0.2), ('keepout_margin', 0.3),
@@ -338,6 +344,7 @@ class Coordinator(Node):
             await self.guard_humans(now)
             await self.detect_conflicts(now)
             await self.pull_over_idle(now)
+            await self.free_turning_space(now)
             await self.resolve_conflicts(now)
             self.dispatch_idle(now)
             if self.registry.finished():
@@ -777,7 +784,12 @@ class Coordinator(Node):
                 # in the same place). It cancels a pull over (a turn), backs up straight (the rear
                 # LiDAR guards it) and goes to a free place after that, when the person is farther.
                 swing = min(math.dist(h, r.pose) for h in near) < self.cfg['human_swing']
-                if swing and not manipulating and self.cfg['human_backup'] > 0:
+                # A robot with a load does not back up for a person: with 2.7 m of length it
+                # backed into the pocket between a rack and a column of the hall and stood there
+                # for 270 s (rear blocked, forks at the column). It stays stopped; the person
+                # goes away or steps back.
+                backup = self.cfg['human_backup'] > 0 and not r.status.carrying
+                if swing and not manipulating and backup:
                     if r.nav is not None and r.nav[0] == 'pull over':
                         await self.end_pullover(r)
                     if (r.status.rear_state in ('CLEAR', 'WARN') and r.human_backups < 1
@@ -862,6 +874,66 @@ class Coordinator(Node):
                 if path_conflict(o.pose, path, r.pose, [], self.cfg['pullover_corridor'],
                                  self.cfg['path_lookahead'])[0]:
                     self.send_pullover(r, o, path)
+
+    async def free_turning_space(self, now):
+        """
+        Give a robot that cannot turn the room to turn: a short straight move.
+
+        A robot with forks (and a load) sweeps a circle of about 1.6 m when it turns on the
+        spot. Next to a column or a rack of the map there is less room: Nav2 does not allow the
+        rotation and the robot stands for minutes (four runs with a person: 100 to 270 s, always
+        1.5 m from the column in the hall). The cause is known (not enough free space at the
+        pose of a robot that navigates), so there is no timer on the position: the time counts
+        only while it tries to navigate and does not move, the pauses for a person do not reset
+        it (each one cancels the Nav2 goal and with it the progress check of Nav2). The robot
+        goes straight, forward or back, to the nearest place with room to turn, and continues.
+        """
+        if self.pullover_map is None:
+            return
+        for r in self.robots.values():
+            s, cid = r.status, f'ESCAPE:{r.id}'
+            if s is None or r.pose is None:
+                continue
+            if cid in r.yields:
+                if now >= r.escape_until:
+                    await self.resume_robot(r, cid)
+                    r.stall.reset()
+                continue
+            pose = (s.x, s.y, s.yaw)
+            navigating = s.state in ('NAVIGATING_TO_PICKUP', 'NAVIGATING_TO_DESTINATION')
+            stalled = r.stall.update(now, pose, navigating and not r.yields,
+                                     bool(r.yields) and s.state in ('PAUSED',) + MOVING_STATES)
+            if stalled < self.cfg['escape_after'] or r.yields or not navigating:
+                continue
+            r.stall.reset()
+            move = escape_move(self.pullover_map, pose, self.cfg['turn_clear'],
+                               self.cfg['escape_max'])
+            if move is None or any(math.dist(h, r.pose) < self.cfg['human_swing']
+                                   for h in self.people(now)):
+                continue
+            if move < 0 and s.rear_state not in ('CLEAR', 'WARN'):
+                continue
+            speed = self.cfg['escape_speed']
+            await self.yield_robot(r, cid)
+            sent = (self.send_backup(r, -move, speed) if move < 0
+                    else self.send_forward(r, move, speed))
+            if not sent:
+                await self.resume_robot(r, cid)
+                continue
+            r.escape_until = now + abs(move) / speed + 2.0
+            self.event(f'{r.id} has no room to turn at ({s.x:.1f}, {s.y:.1f}): goes '
+                       f'{"back" if move < 0 else "forward"} {abs(move):.1f} m', warn=True)
+
+    def send_forward(self, r, distance, speed):
+        if not r.drive.server_is_ready():
+            self.event(f'{r.id}: drive_on_heading action unavailable', warn=True)
+            return False
+        goal = DriveOnHeading.Goal()
+        goal.target.x = abs(distance)
+        goal.speed = speed
+        goal.time_allowance.sec = 30
+        r.drive.send_goal_async(goal)
+        return True
 
     def zone_busy(self, task_id, robot_id):
         """

@@ -2,7 +2,8 @@
 
 import math
 
-from forklift_fleet.pullover import ClearanceMap, find_pullover, segment_distance
+from forklift_fleet.pullover import (ClearanceMap, escape_move, find_pullover, segment_distance,
+                                     StallTimer)
 import numpy as np
 import pytest
 
@@ -90,3 +91,43 @@ def test_a_spot_that_needs_a_small_turn_is_preferred():
     assert without is not None and with_turn is not None
     assert turn(with_turn, 0.0) <= math.pi / 2 + 0.1      # never a turn to the back
     assert turn(with_turn, 0.0) <= turn(without, 0.0) + 1e-6
+
+
+COLUMN = [(7.85, 5.85, 8.15, 6.15)]            # a column of 0.3 m in the middle of the hall
+
+
+def test_a_robot_with_room_to_turn_does_not_move():
+    assert escape_move(hall(blocks=COLUMN), (4.0, 3.0, 0.0)) is None
+
+
+def test_a_robot_next_to_a_column_goes_away_from_it_straight():
+    cmap = hall(blocks=COLUMN)
+    # 1.4 m south of the column, facing away from it (south-east): forward gives room
+    away = escape_move(cmap, (8.0, 4.6, -0.8))
+    assert away is not None and away > 0
+    x, y = 8.0 + math.cos(-0.8) * away, 4.6 + math.sin(-0.8) * away
+    assert cmap.at(x, y) >= 1.7
+    # facing the column (north): the fork tips would hit it, so it backs up
+    toward = escape_move(cmap, (8.0, 4.6, math.pi / 2))
+    assert toward is not None and toward < 0
+
+
+def test_no_move_when_the_way_is_blocked():
+    # a pocket between a block and a column: no straight way to a place with room
+    cmap = hall(blocks=COLUMN + [(5.0, 3.0, 11.0, 3.6)])
+    assert escape_move(cmap, (8.0, 4.4, math.pi / 2), max_dist=0.4) is None
+
+
+def test_stall_timer_counts_only_navigation_and_keeps_the_time_over_pauses():
+    t = StallTimer()
+    pose = (1.0, 1.0, 0.0)
+    assert t.update(0.0, pose, True, False) == 0.0           # the anchor
+    assert t.update(0.4, pose, True, False) == pytest.approx(0.4)
+    assert t.update(0.8, pose, False, True) == pytest.approx(0.4)    # a pause: unchanged
+    assert t.update(1.2, pose, False, True) == pytest.approx(0.4)
+    assert t.update(1.6, pose, True, False) == pytest.approx(0.8)    # navigating again
+    assert t.update(2.0, (1.4, 1.0, 0.0), True, False) == 0.0        # it moved 0.4 m: restart
+    assert t.update(2.4, (1.4, 1.0, 0.0), True, False) == pytest.approx(0.4)
+    assert t.update(2.8, (1.4, 1.0, 0.0), False, False) == 0.0       # it picks or idles: reset
+    assert t.update(3.2, (1.4, 1.0, 0.0), True, False) == 0.0
+    assert t.update(3.6, (1.4, 1.0, 1.0), True, False) == 0.0        # it turned 1 rad: restart

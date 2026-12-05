@@ -107,7 +107,9 @@ def decide(cmd_v, cmd_w, points, scan_fresh, was_stopped, cfg):
     reason = ''
     if w != 0.0 and abs(cmd_v) < 0.05 and in_swing_zone(points, cfg):
         w = 0.0
-        reason = 'obstacle inside the rear swing radius: rotation blocked; '
+        px, py = min((p for p in points if p[0] < 0.0), key=lambda p: math.hypot(*p))
+        reason = ('obstacle inside the rear swing radius: rotation blocked '
+                  f'(nearest point x={px:.2f} y={py:.2f} m in the robot frame); ')
     stop_at = cfg.stop_distance + (cfg.resume_margin if was_stopped else 0.0)
     if d <= stop_at:
         v = max(cmd_v, 0.0)

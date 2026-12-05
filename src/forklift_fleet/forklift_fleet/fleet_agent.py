@@ -312,6 +312,11 @@ class FleetAgent(Node):
         pts = scan_points(list(msg.ranges), msg.angle_min, msg.angle_increment, pose,
                           self.lidar_x, max(msg.range_min, 0.3), min(msg.range_max, 10.0))
         found = detect_humans(pts, self.cmap, exclude)
+        if found:
+            self.get_logger().info(
+                'person-sized cluster at ' + ', '.join(f'({x:.1f}, {y:.1f})' for x, y in found)
+                + f' seen from ({pose[0]:.1f}, {pose[1]:.1f}, {pose[2]:.2f})',
+                throttle_duration_sec=5.0)
         out = PoseArray(header=Header(frame_id='map', stamp=self.get_clock().now().to_msg()))
         for x, y in found:
             out.poses.append(Pose(position=Point(x=float(x), y=float(y), z=0.0)))

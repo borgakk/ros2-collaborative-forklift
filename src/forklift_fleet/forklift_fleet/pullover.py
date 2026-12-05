@@ -139,3 +139,73 @@ def segment_distance(point, a, b):
         return math.dist(point, a)
     u = max(0.0, min(1.0, ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / length2))
     return math.dist(point, (a[0] + u * dx, a[1] + u * dy))
+
+
+def escape_move(cmap, pose, need=1.7, max_dist=1.2, step=0.2, front=1.45, rear=1.25, tip=0.25,
+                body=0.6):
+    """
+    Return the straight move (m, + forward, - back) that gives a robot room to turn, or None.
+
+    A robot with its forks (and a load) sweeps a circle of about 1.6 m when it turns on the spot.
+    Where the static map has less than `need` m of free space (next to a column, a rack, a wall)
+    it cannot turn: Nav2 refuses the rotation and the robot stands. The move is the shortest one
+    along the heading (forward or back) that ends at a place with `need` m of free space. The
+    way must be free: `body` m around the centre and `tip` m at the fork tips (forward) or the
+    rear face (back). None if there is enough room already, or no such move up to `max_dist`.
+    """
+    x, y, yaw = pose
+    if cmap.at(x, y) >= need:
+        return None
+    c, s = math.cos(yaw), math.sin(yaw)
+    for i in range(1, int(round(max_dist / step)) + 1):
+        best = None
+        for sign in (1.0, -1.0):
+            free = True
+            for j in range(1, i + 1):
+                d = sign * j * step
+                lead = sign * ((front if sign > 0 else rear) + j * step)
+                if (cmap.at(x + c * d, y + s * d) < body
+                        or cmap.at(x + c * lead, y + s * lead) < tip):
+                    free = False
+                    break
+            room = cmap.at(x + c * sign * i * step, y + s * sign * i * step)
+            if free and room >= need and (best is None or room > best[0]):
+                best = (room, sign * i * step)
+        if best is not None:
+            return best[1]
+    return None
+
+
+class StallTimer:
+    """
+    Count the seconds that a robot tried to navigate without moving.
+
+    The time of a pause (a person, another robot) does not count and does not reset the count:
+    each pause cancels the Nav2 goal, and Nav2 starts its own progress check again with the new
+    goal, so a robot that is stopped every few seconds never reaches the recovery of Nav2. The
+    count restarts when the robot moves `move` m or turns `turn` rad, or when it does something
+    else than navigate (pick, place, idle).
+    """
+
+    def __init__(self, move=0.25, turn=0.5):
+        self.move, self.turn = move, turn
+        self.anchor, self.time, self.last = None, 0.0, None
+
+    def reset(self):
+        self.anchor, self.time = None, 0.0
+
+    def update(self, now, pose, navigating, paused):
+        dt = 0.0 if self.last is None else max(0.0, min(now - self.last, 0.5))
+        self.last = now
+        if not navigating and not paused:
+            self.reset()
+            return 0.0
+        if self.anchor is not None:
+            turned = abs(math.atan2(math.sin(pose[2] - self.anchor[2]),
+                                    math.cos(pose[2] - self.anchor[2])))
+            if math.dist(pose[:2], self.anchor[:2]) < self.move and turned < self.turn:
+                if navigating:
+                    self.time += dt
+                return self.time
+        self.anchor, self.time = tuple(pose), 0.0
+        return 0.0

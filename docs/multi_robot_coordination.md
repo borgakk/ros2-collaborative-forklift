@@ -458,13 +458,48 @@ Second series after the fixes (seeds 4 to 7, one run each, the simulator working
   person this pose did not appear in 4 of 4 baseline runs. No contact, but 2 of 4 runs of this
   mission took more than twice as long.
 
-Not solved: when a robot stops in the middle of the hall, Nav2 can need long to get out of an
-awkward pose near a column (a stall of 100 to 200 s was seen, only with a person). The coordinator
-has no stuck detection, by design (see the deadlock section). A cause-based remedy would be to
-react to the rear state "rotation blocked" (drive straight out of the swing zone), but the
-direction in which the robot can leave depends on the obstacle (in seed 7 the obstacle behind the
-robot was not identified), so it is not built. `racks_east` is slow with a person (148 to 330 s
-against 133 s). Each setting was run once or twice; this is not a statistic.
+Third series (a robot with a load no longer backs up for a person, it stays stopped): `racks_east`
+seeds 6, 7, 8: 167, 182, 287 s; `racks_pick` seeds 6, 7: 137, 190 s; touching 0.0 s in 5 of 5. The
+two seeds that had stalled before (6: 278 s and a time-out, 7: about 330 s) finished in 167 and
+182 s, but this is two runs, and the same seed gave 161 s and 330 s in two runs of the same code
+(seed 7), so the spread is large. Seed 8 stalled 100 s without any backup. All four stalls seen
+(`racks_east` seeds 6 twice, 7 and 8) were 1.47 to 1.67 m from the hall column at (-1.5, 0):
+a forklift with a load sweeps a circle of about 1.6 to 1.7 m when it turns on the spot, and
+the column inside that circle blocks the turn (Nav2 "collision ahead" or `rear_safety`).
+
+Not solved: the false person of `racks_east` seed 9 (below), and `racks_east` is still slower with a
+person (153 to 210 s against 133 s). Each setting was run a few times; this is not a statistic.
+
+Fourth series (the rule "no room to turn", see below; `racks_east` seeds 6 to 12, `default` 4 and 5,
+`racks_pick` 6 and 7): `racks_east` 160, 195, 153, a failure (seed 9, see below), then 210, 185,
+168, 175 s (seed 9 again: 210 s); `default` 134, 138 s; `racks_pick` 136, 165 s; touching 0.0 s in
+all. No run took longer than 210 s except the failure. The rule fired twice in 12 runs
+(forklift_1 at (2.2, -1.2) and at (2.7, -0.8), both next to the column at (1.5, 0): it went
+forward 1.2 and 1.0 m and drove on); it did not fire in the `default` runs.
+
+**No room to turn (`free_turning_space`).** A forklift with a load sweeps a circle of 1.6 to 1.7 m when
+it turns on the spot. Where the static map has less than `turn_clear` (1.7 m) of free space around
+the robot (next to a column, a rack, a wall), Nav2 does not allow the turn and the robot stands
+(four stalls of 100 to 270 s, all 1.5 to 1.7 m from the column in the hall). The pauses for a person
+made it worse: each pause cancels the Nav2 goal and with it the progress check of Nav2, so its own
+recovery never came. The rule has a cause, not a timer on the position: a robot that navigates
+(not a robot that picks, places or waits) counts the seconds in which it does not move (0.25 m or
+0.5 rad; `StallTimer`); the time of the pauses does not count and does not reset the count. After
+`escape_after` (8 s) at a pose with less than `turn_clear` of free space (`escape_move`, from the
+`ClearanceMap`) the robot is paused, drives straight (forward with `drive_on_heading`, back with
+`backup`, at `escape_speed` 0.2 m/s) to the nearest place on its heading that has room (at most
+`escape_max` 1.2 m, the way must be free in the map, backward only with a clear rear), and
+continues. It does nothing if a person is within `human_swing`. A robot with a load does not
+back up for a person any more (it stays stopped): with 2.7 m of length it backed into the pocket
+between the west rack and the column and stood there for 270 s.
+
+**A false person (`racks_east` seed 9, one run, time-out).** Both robots were paused for 300 s: forklift_1
+"stopped for a person" at (4.2, 4.4) about every 3 s (36 times), while the person was in
+another part of the hall (the log of the person never has a point within 0.6 m of that place).
+Each time the cluster was gone after 1.5 s, the robot continued, and the next scan found it
+again. The same seed did not show it a second time (210 s), nor did the other runs of this series. The origin is
+not known; `fleet_agent` now logs the place of each cluster and the pose of the robot that saw it
+(`person-sized cluster at ... seen from ...`, one line per 5 s) to find it in the next case.
 
 Switched off, because it did not help in Gazebo: a pull-over spot that avoids a turn
 (`pullover_turn_cost`, 0 = off).

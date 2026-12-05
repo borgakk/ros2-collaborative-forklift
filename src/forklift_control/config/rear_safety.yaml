@@ -19,3 +19,4 @@ rear_safety:
     min_creep: 0.02            # m/s: if the permitted reverse speed is less than this -> STOP
     scan_timeout: 0.5          # s with no rear scan -> FAULT (reverse motion is blocked)
     cmd_timeout: 0.5
+    joint_side_margin: 0.05    # m: side margin while the robot carries one load with a partner (partner edge at 0.62 to 0.70 m)

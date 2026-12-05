@@ -1,5 +1,6 @@
 """Reverse safety with the rear LiDAR: thresholds, stopping distance, hysteresis, fail-safe."""
 
+import dataclasses
 import math
 
 from forklift_control.rear_safety_logic import (decide, max_safe_speed, nearest_behind,
@@ -63,6 +64,14 @@ def test_obstacles_outside_the_corridor_are_ignored():
     assert nearest_behind(behind(0.2, y=lim - 0.05), CFG) == pytest.approx(0.2)
     assert math.isinf(nearest_behind([(0.5, 0.0)], CFG)), 'points ahead are not behind'
     assert math.isinf(nearest_behind(behind(CFG.lookahead + 0.5), CFG))
+
+
+def test_the_partner_of_a_joint_load_beside_the_robot_is_outside_the_narrow_corridor():
+    narrow = dataclasses.replace(CFG, side_margin=0.05)
+    partner = behind(0.02, y=0.62)            # the edge of the partner, level with the rear
+    assert nearest_behind(partner, CFG) == pytest.approx(0.02)
+    assert math.isinf(nearest_behind(partner, narrow))
+    assert nearest_behind(behind(0.3, y=0.4), narrow) == pytest.approx(0.3), 'a person is seen'
 
 
 def test_rotation_blocked_when_the_rear_would_swing_into_an_obstacle():

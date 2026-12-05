@@ -26,6 +26,7 @@ All inputs are the estimates of the robots.
 """
 
 import datetime
+import itertools
 import json
 import math
 import os
@@ -41,8 +42,9 @@ from forklift_fleet.conflicts import (build_zones, Contender, DeadlockMonitor, d
 from forklift_fleet.humans import HumanTracker, predicted_way
 from forklift_fleet.pullover import (ClearanceMap, escape_move, find_pullover, segment_distance,
                                      StallTimer)
-from forklift_fleet.registry import (ACTIVE, DELIVERED, DELIVERY_IN_PROGRESS, PICKED_UP,
-                                     PICKUP_IN_PROGRESS, TaskRegistry, TransitionError)
+from forklift_fleet.registry import (ACTIVE, AVAILABLE, DELIVERED, DELIVERY_IN_PROGRESS, PICKED_UP,
+                                     PICKUP_IN_PROGRESS, RESERVED, TaskRegistry,
+                                     TransitionError)
 from forklift_interfaces.action import RunMission
 from forklift_interfaces.msg import (ConflictEvent, FleetStatus, Reservation, RobotStatus,
                                      TaskState)
@@ -153,6 +155,7 @@ class Coordinator(Node):
             ('human_trail', 20.0),
             ('human_backup', 1.0), ('human_backup_speed', 0.4), ('human_swing', 1.8),
             ('pullover_turn_cost', 0.0),
+            ('joint_leader', ''),
             ('turn_clear', 1.7), ('escape_after', 8.0), ('escape_speed', 0.2),
             ('escape_max', 1.2),
             ('human_soft', True), ('human_hard', 1.5),
@@ -508,7 +511,10 @@ class Coordinator(Node):
         if len(avail) < len(self.robots) and now - self.fleet_started < self.cfg['start_grace']:
             return
         idle = [r for r in avail if self.is_idle(r)]
-        unassigned = self.registry.unassigned()
+        self.dispatch_joint(idle)
+        idle = [r for r in idle if not r.dispatching]
+        joint = {b for jl in self.mission_cfg.joint_loads for b in jl.parts}
+        unassigned = [t for t in self.registry.unassigned() if t.box_id not in joint]
         if idle and unassigned:
             views = []
             for r in avail:
@@ -570,6 +576,70 @@ class Coordinator(Node):
                     not self.home(r) and r.home_failures < self.cfg['home_attempts'] and \
                     not self.busy_robot_near(r) and not self.person_near_home(r):
                 self.send_nav(r, 'home', r.home)
+
+    def dispatch_joint(self, idle):
+        """
+        Give the parts of a joint load to as many idle robots at once (or to nobody).
+
+        All the parts of one load must be lifted at the same time, so a load starts only when
+        there are enough idle robots. The robots take the parts in the order that minimises the
+        way to the pickups. Each robot must be able to carry its share of the mass and to lift to
+        the height of the places. A load that the fleet cannot carry is held.
+        """
+        for jl in self.mission_cfg.joint_loads:
+            try:
+                tasks = [self.registry.by_box(b) for b in jl.parts]
+            except KeyError:
+                continue                          # this mission does not carry the whole load
+            if not all(t.state in (AVAILABLE, RESERVED) for t in tasks):
+                continue
+            free = [r for r in idle if not r.dispatching and r.pose is not None]
+            if len(free) < len(tasks):
+                continue
+            share = jl.mass / len(tasks)
+            best = None
+            for order in itertools.permutations(free, len(tasks)):
+                if self.cfg['joint_leader'] and order[0].id != self.cfg['joint_leader']:
+                    continue                      # the first part goes to the leader robot
+                if any(share > self.caps[r.id]['max_load_kg'] or
+                       self._lift_height(t) > self.caps[r.id]['max_lift']
+                       for r, t in zip(order, tasks)):
+                    continue
+                way = sum(math.dist(r.pose[:2], self._place_xy(t.pickup_id))
+                          for r, t in zip(order, tasks))
+                if best is None or way < best[0]:
+                    best = (way, order)
+            if best is None:
+                if len(free) == len(self.robots):
+                    for t in tasks:
+                        self.registry.hold(t.task_id, f'no robots can carry {share:.0f} kg each')
+                    self.event(f'joint load {jl.load_id} cannot be carried by this fleet '
+                               f'({share:.0f} kg each part)', warn=True)
+                continue
+            order = best[1]
+            self.event(f'joint load {jl.load_id}: '
+                       + ', '.join(f'{t.box_id} -> {r.id}' for r, t in zip(order, tasks)))
+            for r, t in zip(order, tasks):
+                granted, claimed, _ = self.registry.claim(t.box_id, r.id)
+                if granted:
+                    r.dispatching = True
+                    r.home_failures = 0
+                    self.executor.create_task(self.dispatch(r, claimed))
+
+    def _lift_height(self, t):
+        return max(self.mission_cfg.destinations[t.destination_id].surface_height,
+                   self.mission_cfg.pickup_surface_height(t.pickup_id)) + self.lift_margin
+
+    def joint_partners(self, a, b):
+        """Return True if the robots `a` and `b` carry the parts of one joint load."""
+        if self.registry is None:
+            return False
+        for t in self.registry.owned_by(a.id):
+            load = self.mission_cfg.joint_of(t.box_id)
+            if load is not None and any(o.box_id in load.parts
+                                        for o in self.registry.owned_by(b.id)):
+                return True
+        return False
 
     # ------------------------------------------------------------------ pull over
 
@@ -773,6 +843,13 @@ class Coordinator(Node):
                     self.report_conflict('HUMAN', ['human', r.id], where, 'human', r.id,
                                          'a person has the priority', 'ACTIVE', False)
                     await self.yield_robot(r, cid)
+                # the robots that carry one load stop and go together (the load is rigid)
+                joint = [o for o in self.robots.values()
+                         if o is not r and self.joint_partners(r, o)]
+                for o in joint:
+                    o.human_seen = now
+                    if f'HUMAN:{o.id}' not in o.yields:
+                        await self.yield_robot(o, f'HUMAN:{o.id}')
                 manipulating = r.status.state in ('PICKING', 'PLACING')
                 # The person who stands in front of the robot waits for it, and the robot waits
                 # for the person: it must go away at once (a new route to a free place), not
@@ -788,7 +865,7 @@ class Coordinator(Node):
                 # backed into the pocket between a rack and a column of the hall and stood there
                 # for 270 s (rear blocked, forks at the column). It stays stopped; the person
                 # goes away or steps back.
-                backup = self.cfg['human_backup'] > 0 and not r.status.carrying
+                backup = self.cfg['human_backup'] > 0 and not r.status.carrying and not joint
                 if swing and not manipulating and backup:
                     if r.nav is not None and r.nav[0] == 'pull over':
                         await self.end_pullover(r)
@@ -805,7 +882,8 @@ class Coordinator(Node):
                 # 2 m of length left two robots facing a column in the middle of the hall, and
                 # Nav2 did not get them out for 140 to 200 s. A person who stands near it
                 # (within `human_reach`) still makes it go to a free place.
-                elif not manipulating and not (swing and self.cfg['human_backup'] > 0) and (
+                elif not manipulating and not joint and not (
+                        swing and self.cfg['human_backup'] > 0) and (
                         (way and not r.status.carrying) or reach < self.cfg['human_reach']):
                     # Away from the way and from the places where people walked (a patrol
                     # returns), and, if there is such a place, from the other robots and their
@@ -1162,6 +1240,8 @@ class Coordinator(Node):
             blockers = [holder] if holder and holder != r.id and holder in self.robots else []
             blockers += [o.id for o in self.robots.values() if o.id != r.id and
                          o.pose is not None and in_zone(o.pose, zone) and o.id not in blockers]
+            # the robots that carry one load work side by side: no zone priority between them
+            blockers = [b for b in blockers if not self.joint_partners(r, self.robots[b])]
             stronger, weaker = [], []
             for bid in blockers:
                 b = self.robots[bid]
@@ -1227,7 +1307,7 @@ class Coordinator(Node):
             for b in self.robots.values():
                 if (b.id == r.id or b.status is None or b.pose is None or not b.available
                         or in_zone(b.pose, zone) or self.target_zone(b) == target
-                        or not b.status.nav_active):
+                        or not b.status.nav_active or self.joint_partners(r, b)):
                     continue
                 if not any(in_zone((p.x, p.y), zone) for p in b.status.path_ahead):
                     continue
@@ -1390,6 +1470,8 @@ class Coordinator(Node):
                     continue
                 if math.dist(a.pose, b.pose) > self.cfg['conflict_check_distance']:
                     continue
+                if self.joint_partners(a, b):
+                    continue                      # one load: they go side by side on purpose
                 sa, sb = a.status, b.status
                 if not (sa.nav_active and sb.nav_active):
                     continue                      # Nav2 itself goes around a stationary robot
@@ -1427,8 +1509,8 @@ class Coordinator(Node):
                 continue
             c, si = math.cos(s.yaw), math.sin(s.yaw)
             for o in live:
-                if o.id == r.id:
-                    continue
+                if o.id == r.id or self.joint_partners(r, o):
+                    continue                      # one load: they move together on purpose
                 dx, dy = o.pose[0] - s.x, o.pose[1] - s.y
                 along, side = c * dx + si * dy, -si * dx + c * dy
                 cid = f'REAR:{r.id}:{o.id}'

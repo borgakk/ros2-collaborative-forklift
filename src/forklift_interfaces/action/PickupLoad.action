@@ -22,6 +22,7 @@ uint8 ERROR_CANCELED = 12
 uint8 ERROR_INVALID_REQUEST = 13
 uint8 ERROR_NAVIGATION_FAILED = 14
 uint8 ERROR_REAR_BLOCKED = 15         # the rear LiDAR stopped the reverse motion for too long
+uint8 ERROR_PARTNER_FAILED = 16       # a joint load: the other forklift failed or did not come
 
 bool success
 uint8 error_code

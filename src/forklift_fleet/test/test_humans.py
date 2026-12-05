@@ -2,7 +2,8 @@
 
 import math
 
-from forklift_fleet.humans import detect_humans, HumanTracker, predicted_way, scan_points
+from forklift_fleet.humans import (carried_load_circles, detect_humans, HumanTracker,
+                                   load_circles, predicted_way, scan_points)
 from forklift_fleet.pullover import ClearanceMap
 import numpy as np
 
@@ -127,3 +128,24 @@ def test_short_trail_query_does_not_forget_the_long_trail():
         tracker.update(float(i) * 0.2, [(1.0, 1.0)])
     assert tracker.trail(30.0, 20.0) == []
     assert len(tracker.trail(30.0, 90.0)) == 1      # a query with a short memory keeps the trail
+
+
+def test_load_circles_cover_a_wide_load():
+    # a load 2.4 m wide (parts 1.2 m apart) at yaw +90 deg stands along the world x axis
+    circles = load_circles(0.0, -4.6, math.pi / 2, 1.2)
+    xs = sorted(round(c[0], 2) for c in circles)
+    assert xs[0] <= -1.2 and xs[-1] >= 1.2
+    assert all(abs(c[1] + 4.6) < 1e-6 for c in circles)
+    # every point of the face of the load (x from -1.2 to 1.2, 0.3 m in front) is covered
+    for i in range(25):
+        p = (-1.2 + 0.1 * i, -4.3)
+        assert any(math.dist(p, (c[0], c[1])) <= c[2] for c in circles)
+
+
+def test_carried_load_circles_cover_the_area_in_front_of_the_forks():
+    circles = carried_load_circles((1.0, 2.0, math.pi / 2))      # facing north
+    # a point 1 m ahead (y = 3) and 1.5 m aside (x = -0.5 or 2.5) is covered
+    for p in ((1.0, 3.0), (-0.5, 3.0), (2.5, 3.0), (0.4, 3.7)):
+        assert any(math.dist(p, (c[0], c[1])) <= c[2] for c in circles)
+    # a point behind the robot is not
+    assert not any(math.dist((1.0, 1.0), (c[0], c[1])) <= c[2] for c in circles)

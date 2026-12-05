@@ -80,6 +80,9 @@ fleet_coordinator:
     escape_after: 8.0              # s of navigating without moving (pauses do not count) before it goes straight to a place with room to turn
     escape_speed: 0.2              # m/s of that straight move
     escape_max: 1.2                # m: the longest such move
+    # Joint load (two forklifts carry one load): the first part of the load goes to this robot (the
+    # leader: it turns on the spot and drives the way); the other robot follows.
+    joint_leader: forklift_1
     human_cooldown: 1.0            # s: shortest time between two pull overs of a robot for a person
     human_clear_time: 1.5          # s: it continues this long after the person is away
     human_place_exclusion: 1.2     # m: clusters this near a pickup or a destination are pallets, not people

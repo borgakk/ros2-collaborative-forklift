@@ -31,12 +31,17 @@ import signal
 
 from forklift_interfaces.action import PickupLoad, PlaceLoad, RunMission, SetForkHeight
 from forklift_interfaces.msg import ForkState, MissionStatus, QrDetectionArray
+from forklift_task_manager.joint_carry import (follower_command, FollowGains, relative,
+                                               slow_factor, tracking_error, turn_command, wrap)
+from forklift_task_manager.joint_sync import JointSync
 from forklift_task_manager.mission_config import default_mission_path, load_mission
 from forklift_task_manager.mission_fsm import (MANIPULATION, Mission, Outcome,
                                                PICKUP_PHASES, PLACE_PHASES, S)
-from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped
+from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped, TwistStamped
 from nav2_msgs.action import NavigateToPose
 from nav_msgs.msg import Odometry
+from rcl_interfaces.msg import Parameter, ParameterType, ParameterValue
+from rcl_interfaces.srv import SetParameters
 import rclpy
 from rclpy.action import ActionClient, ActionServer, CancelResponse, GoalResponse
 from rclpy.executors import ExternalShutdownException
@@ -46,7 +51,7 @@ from rclpy.qos import (DurabilityPolicy, qos_profile_sensor_data, QoSProfile,
 from rclpy.task import Future
 from rclpy.time import Time
 from sensor_msgs.msg import Imu, LaserScan
-from std_msgs.msg import Bool, String
+from std_msgs.msg import Bool, Float32, Int8, String
 from std_srvs.srv import Trigger
 from tf2_ros import Buffer, TransformException, TransformListener
 
@@ -131,6 +136,39 @@ class MissionManager(Node):
         ActionServer(self, RunMission, 'mission/run', execute_callback=self._on_run,
                      goal_callback=self._on_goal,
                      cancel_callback=lambda _: CancelResponse.ACCEPT)
+        self.sync = JointSync(self, self.mission)         # joint loads: the partner's points
+        # Joint carry (docs/two_robot_carry.md): the leader publishes its pose and speed, the
+        # follower keeps its place in the frame of the leader and publishes its error.
+        self.carry_flag = ''                # leader: '' | ready | carry | done | abort
+        self.joint_in = None                # follower: (time, pose, twist, flag) of the leader
+        self.joint_error_in = None          # leader: (time, error of the follower in m)
+        self.joint_offset = None            # follower: its pose in the frame of the leader
+        self.odom_msg = None
+        self.follow_gains = FollowGains(p('carry_kp', 1.5), p('carry_kyaw', 2.0),
+                                        p('carry_max_speed', 0.6), p('carry_max_turn', 0.6))
+        self.carry_turn_rate = p('carry_turn_rate', 0.25)       # rad/s, the turn of the load
+        # The speed of Nav2 (FollowPath.desired_linear_vel) while the leader carries the load: the
+        # follower must keep up (at 0.8 m/s it fell 0.8 m behind and pulled its forks out).
+        self.carry_speed = p('carry_speed', 0.3)
+        self.clear_distance = p('joint_clear_distance', 1.2)    # m: the follower moves away
+        self.clear_speed = p('joint_clear_speed', 0.25)         # m/s
+        self.normal_speed = p('normal_speed', 0.8)
+        self.nav_params = self.create_client(SetParameters, 'controller_server/set_parameters')
+        self.cmd_pub = self.create_publisher(TwistStamped, 'cmd_vel/approach', 10)
+        self.joint_pub = self.create_publisher(Odometry, '/fleet/joint_pose', 10)
+        self.error_pub = self.create_publisher(Float32, '/fleet/joint_error', 10)
+        self.create_subscription(Odometry, '/fleet/joint_pose', self._on_joint_pose, 10)
+        self.create_subscription(Float32, '/fleet/joint_error', self._on_joint_error, 10)
+        self.create_timer(0.05, self._publish_joint_pose)
+        self.joint_active = None
+        self.rear_joint_pub = self.create_publisher(
+            Bool, 'rear_safety/joint',
+            QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
+        self.joint_side = None
+        self.joint_side_pub = self.create_publisher(
+            Int8, 'navigation/joint_side',
+            QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
+        self.create_timer(0.5, self._publish_rear_joint)
         self.create_timer(0.05, self._on_tick)
         self.create_timer(0.5, self.publish_status)
         if self.autostart:
@@ -384,8 +422,10 @@ class MissionManager(Node):
         if key == 'qr':
             cb = self._on_detections
         else:
-            def cb(_m, key=key):
+            def cb(m, key=key):
                 self.last_msg[key] = self.now()
+                if key == 'odom':
+                    self.odom_msg = m
         self.sensor_subs[key] = self.create_subscription(msg_type, topic, cb, qos)
 
     async def do_check_systems(self, state, goal_handle):
@@ -431,28 +471,249 @@ class MissionManager(Node):
 
     async def do_nav_pickup(self, state, goal_handle):
         self.prepare_forks(f'pickup:{self.mission.box(self.fsm.current_box).pickup}')
-        return await self.navigate(self.mission.pickup_staging(self.fsm.current_box),
-                                   state, goal_handle)
+        box = self.fsm.current_box
+        if self.sync.partners(box) and not self.mission.is_joint_leader(box):
+            # The follower (it can move sideways) comes after the leader: a forklift with long
+            # forks turns on the spot only where nothing stands within 1.7 m.
+            why = await self.sync.gate(box, 'leader_staged', self.nav_timeout,
+                                       lambda: self.interrupted(state, goal_handle))
+            if why == 'cancelled':
+                return Outcome(False, 'INTERRUPTED')
+            if why:
+                return Outcome(False, 'PARTNER_FAILED', why)
+        out = await self.navigate(
+            self.mission.apart_from_partners(box, self.mission.pickup_staging(box)),
+            state, goal_handle)
+        if out.ok and self.mission.is_joint_leader(box):
+            self.sync.announce(box, 'leader_staged')
+        return out
+
+    # ------------------------------------------------------------------ joint carry
+
+    def map_pose(self):
+        """Return (x, y, yaw) of the robot in the map frame, or None."""
+        try:
+            tf = self.tf.lookup_transform('map', self.base_frame, Time())
+        except TransformException:
+            return None
+        q = tf.transform.rotation
+        return (tf.transform.translation.x, tf.transform.translation.y,
+                math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z)))
+
+    def drive(self, vx, vy, wz):
+        msg = TwistStamped()
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.header.frame_id = self.base_frame
+        msg.twist.linear.x, msg.twist.linear.y, msg.twist.angular.z = vx, vy, wz
+        self.cmd_pub.publish(msg)
+
+    def _publish_joint_pose(self):
+        """Leader: tell the follower where it is and how it moves (20 Hz)."""
+        pose = self.map_pose() if self.carry_flag else None
+        if pose is None:
+            return
+        msg = Odometry()
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.header.frame_id = 'map'
+        msg.child_frame_id = self.carry_flag
+        msg.pose.pose.position.x, msg.pose.pose.position.y = pose[0], pose[1]
+        msg.pose.pose.orientation.z, msg.pose.pose.orientation.w = (math.sin(pose[2] / 2),
+                                                                    math.cos(pose[2] / 2))
+        if self.odom_msg is not None:
+            msg.twist.twist = self.odom_msg.twist.twist
+        self.joint_pub.publish(msg)
+
+    def _publish_rear_joint(self):
+        """Tell the rear safety filter that the partner of a joint load stands beside the robot."""
+        if self.fsm is None:
+            return
+        active = bool(self.fsm.current_box and self.sync.partners(self.fsm.current_box)
+                      and self.fsm.state in (S.NAVIGATE_TO_PICKUP, S.DETECT_AND_IDENTIFY_BOX,
+                                             S.PICKUP, S.NAVIGATE_TO_DESTINATION, S.PLACE_BOX))
+        if active != self.joint_active:
+            self.joint_active = active
+            self.rear_joint_pub.publish(Bool(data=active))
+        side = self.partner_side_now() if active else 0
+        if side is not None and side != self.joint_side:
+            self.joint_side = side
+            self.joint_side_pub.publish(Int8(data=side))
+
+    def partner_side_now(self):
+        """
+        Return +1 if the partner is on the left of this robot, -1 on the right.
+
+        The load is one rigid body: the place of the partner in the frame of this robot is the
+        same at the pickup and after the load has turned, so the places at the pickup tell it.
+        """
+        box = self.fsm.current_box
+        return 1 if self.side_of_partner(box) > 0 else -1
+
+    def _on_joint_pose(self, msg):
+        q = msg.pose.pose.orientation
+        tw = msg.twist.twist
+        self.joint_in = (self.now(), (msg.pose.pose.position.x, msg.pose.pose.position.y,
+                                      2 * math.atan2(q.z, q.w)),
+                         (tw.linear.x, tw.linear.y, tw.angular.z), msg.child_frame_id)
+
+    def _on_joint_error(self, msg):
+        self.joint_error_in = (self.now(), float(msg.data))
+
+    def follower_error(self):
+        """Leader: the error of the follower in m (infinite if it says nothing)."""
+        if self.joint_error_in is None or self.now() - self.joint_error_in[0] > 1.0:
+            return float('inf')
+        return self.joint_error_in[1]
+
+    def side_of_partner(self, box):
+        """Return the y of the partner in the frame of this robot at the pickup (m)."""
+        mine = self.mission.pickup_staging(box)
+        other = self.mission.pickup_staging(self.sync.partners(box)[0])
+        return relative((mine.x, mine.y, mine.yaw), (other.x, other.y, other.yaw))[1]
+
+    async def set_nav_speed(self, speed):
+        """Set the cruise speed of the Nav2 controller (m/s)."""
+        if not self.nav_params.wait_for_service(timeout_sec=1.0):
+            self.get_logger().warn('controller_server/set_parameters not available: speed kept')
+            return
+        value = ParameterValue(type=ParameterType.PARAMETER_DOUBLE, double_value=float(speed))
+        request = SetParameters.Request(
+            parameters=[Parameter(name='FollowPath.desired_linear_vel', value=value)])
+        await self.nav_params.call_async(request)
+
+    async def lead_carry(self, box, staging, state, goal_handle):
+        """Leader: turn the load about its centre, then drive it to the destination."""
+        self.carry_flag = 'ready'
+        why = await self.sync.gate(box, 'carry_ready', self.nav_timeout,
+                                   lambda: self.interrupted(state, goal_handle))
+        if why:
+            self.carry_flag = '' if why == 'cancelled' else 'abort'
+            return Outcome(False, 'INTERRUPTED' if why == 'cancelled' else 'PARTNER_FAILED', why)
+        self.carry_flag = 'carry'
+        out = await self.turn_load(box, staging.yaw, 0.03, state, goal_handle, 'the turn')
+        if out is not None:
+            return out
+        await self.set_nav_speed(self.carry_speed)
+        try:
+            out = await self.navigate(staging, state, goal_handle,
+                                      hold_when=lambda: self.follower_error() > 0.40,
+                                      resume_when=lambda: self.follower_error() < 0.15)
+        finally:
+            await self.set_nav_speed(self.normal_speed)
+        if out.ok:
+            # Nav2 ends within its yaw tolerance (up to 8 degrees): the two robots would have to
+            # correct that one by one at the platform, which twists the rigid load on the forks.
+            # The leader trims the heading of the whole load here instead.
+            trim = await self.turn_load(box, staging.yaw, 0.015, state, goal_handle,
+                                        'the heading trim')
+            if trim is not None:
+                return trim
+        self.carry_flag = 'done' if out.ok else ('' if out.code == 'INTERRUPTED' else 'abort')
+        return out
+
+    async def turn_load(self, box, yaw, tolerance, state, goal_handle, what):
+        """Leader: turn the load about its centre to `yaw`; return an Outcome on a failure."""
+        side = -self.side_of_partner(box) / 2          # y of the leader in the frame of the centre
+        deadline = self.now() + self.nav_timeout
+        while True:
+            pose = self.map_pose()
+            if self.interrupted(state, goal_handle) or pose is None:
+                self.drive(0.0, 0.0, 0.0)
+                return Outcome(False, 'INTERRUPTED')
+            if self.now() > deadline:
+                self.drive(0.0, 0.0, 0.0)
+                self.carry_flag = 'abort'
+                return Outcome(False, 'TIMEOUT', f'{what} of the load did not end in time')
+            error = wrap(yaw - pose[2])
+            v, w = turn_command(error, side, self.carry_turn_rate, tolerance=tolerance,
+                                scale=slow_factor(self.follower_error()))
+            if abs(error) < tolerance:
+                self.drive(0.0, 0.0, 0.0)
+                return None
+            self.drive(v, 0.0, w)
+            await self.tick()
+
+    async def follow_carry(self, box, state, goal_handle):
+        """Follower: keep the place in the frame of the leader until the leader is there."""
+        deadline = self.now() + self.nav_timeout
+        done_at = None
+        while True:
+            if self.interrupted(state, goal_handle):
+                self.drive(0.0, 0.0, 0.0)
+                return Outcome(False, 'INTERRUPTED')
+            if self.now() > deadline:
+                self.drive(0.0, 0.0, 0.0)
+                return Outcome(False, 'TIMEOUT', 'the leader did not arrive in time')
+            mine, msg = self.map_pose(), self.joint_in
+            if mine is None or msg is None or self.now() - msg[0] > 1.0 or not msg[3]:
+                self.drive(0.0, 0.0, 0.0)
+                await self.tick()
+                continue
+            _, leader, twist, flag = msg
+            if flag == 'abort':
+                self.drive(0.0, 0.0, 0.0)
+                self.sync.withdraw(box, 'carry_ready')
+                return Outcome(False, 'PARTNER_FAILED', 'the leader of the load stopped')
+            if self.joint_offset is None:
+                # the place of the follower: where it stands now beside the leader (at rest)
+                off = relative(leader, mine)
+                if not (0.9 <= abs(off[1]) <= 1.5 and abs(off[0]) < 0.5):
+                    return Outcome(False, 'PARTNER_FAILED',
+                                   f'the robots do not stand side by side (offset {off[0]:.2f}, '
+                                   f'{off[1]:.2f} m)')
+                self.joint_offset = off
+                self.get_logger().info(f'carry: place in the frame of the leader '
+                                       f'({off[0]:.2f}, {off[1]:.2f} m, {off[2]:.2f} rad)')
+                self.sync.announce(box, 'carry_ready')
+            err = tracking_error(leader, self.joint_offset, mine)
+            self.error_pub.publish(Float32(data=float(err)))
+            vx, vy, wz = follower_command(leader, twist, self.joint_offset, mine,
+                                          self.follow_gains)
+            self.drive(vx, vy, wz)
+            if flag == 'done':
+                done_at = done_at if done_at is not None else self.now()
+                if err < 0.04 or self.now() - done_at > 4.0:
+                    self.drive(0.0, 0.0, 0.0)
+                    self.sync.withdraw(box, 'carry_ready')
+                    self.joint_offset = None
+                    return Outcome(True)
+            await self.tick()
 
     async def do_nav_destination(self, state, goal_handle):
         dest = self.fsm.current_destination
         if dest not in self.mission.destinations:
             return Outcome(False, 'DESTINATION_INVALID', f'{dest!r} is not configured')
         self.prepare_forks(f'place:{dest}')
-        return await self.navigate(self.mission.destination_staging(dest), state, goal_handle)
+        box = self.fsm.current_box
+        if not self.sync.partners(box):
+            return await self.navigate(self.mission.destination_staging(dest), state,
+                                       goal_handle)
+        if self.mission.is_joint_leader(box):
+            return await self.lead_carry(box, self.mission.destination_staging(dest), state,
+                                         goal_handle)
+        return await self.follow_carry(box, state, goal_handle)
 
     async def do_return_home(self, state, goal_handle):
         return await self.navigate(self.mission.home, state, goal_handle)
 
-    async def navigate(self, pose, state, goal_handle):
+    async def navigate(self, pose, state, goal_handle, hold_when=None, resume_when=None):
+        """Drive to the pose with Nav2; `hold_when` stops it until `resume_when` is true."""
         goal = NavigateToPose.Goal(pose=PoseStamped())
         goal.pose.header.frame_id = 'map'
         goal.pose.header.stamp = self.get_clock().now().to_msg()
         goal.pose.pose.position.x, goal.pose.pose.position.y = pose.x, pose.y
         goal.pose.pose.orientation.z = math.sin(pose.yaw / 2)
         goal.pose.pose.orientation.w = math.cos(pose.yaw / 2)
-        status, _result = await self.run_action(self.nav, goal, self.nav_timeout, state,
-                                                goal_handle)
+        deadline = self.now() + self.nav_timeout
+        while True:
+            while resume_when is not None and not resume_when():
+                if self.interrupted(state, goal_handle) or self.now() > deadline:
+                    break
+                await self.tick()
+            status, _result = await self.run_action(
+                self.nav, goal, max(1.0, deadline - self.now()), state, goal_handle,
+                hold=hold_when)
+            if status != 'HELD':
+                break
         if status is None:
             return Outcome(False, 'INTERRUPTED')
         if status == 'TIMEOUT':
@@ -491,14 +752,49 @@ class MissionManager(Node):
 
     async def do_pickup(self, state, goal_handle):
         goal = PickupLoad.Goal(box_id=self.fsm.current_box)
-        return await self.run_skill(self.pickup, goal, PICKUP_PHASES, self.pickup_errors,
-                                    state, goal_handle)
+        out = await self.run_skill(self.pickup, goal, PICKUP_PHASES, self.pickup_errors,
+                                   state, goal_handle)
+        if self.mission.is_joint_leader(self.fsm.current_box):
+            self.sync.withdraw(self.fsm.current_box, 'leader_staged')
+        return out
 
     async def do_place(self, state, goal_handle):
         goal = PlaceLoad.Goal(box_id=self.fsm.current_box,
                               destination_id=self.fsm.current_destination)
-        return await self.run_skill(self.place, goal, PLACE_PHASES, self.place_errors,
-                                    state, goal_handle)
+        out = await self.run_skill(self.place, goal, PLACE_PHASES, self.place_errors,
+                                   state, goal_handle)
+        if out.ok or out.code != 'INTERRUPTED':
+            self.carry_flag = ''                     # the carry of a joint load is over
+        if out.ok and self.sync.partners(goal.box_id):
+            await self.separate(goal.box_id, state, goal_handle)
+        return out
+
+    async def separate(self, box, state, goal_handle):
+        """
+        After the release: the follower moves sideways, away from the leader (best effort).
+
+        The robots stand 1.2 m apart, side by side, and each has to go home on the side of the
+        other one. The differential leader cannot turn there (its rear swings into the partner)
+        and cannot reverse (the partner is beside its rear), so both blocked each other for
+        minutes. The Mecanum follower makes room first; the leader waits for it.
+        """
+        gone = lambda: self.interrupted(state, goal_handle)       # noqa: E731
+        if not self.mission.is_joint_leader(box):
+            side = self.partner_side_now()
+            start = self.map_pose()
+            deadline = self.now() + 2.5 * self.clear_distance / self.clear_speed + 10.0
+            while side is not None and start is not None and not gone():
+                pose = self.map_pose()
+                if pose is None or self.now() > deadline:
+                    break
+                if math.hypot(pose[0] - start[0], pose[1] - start[1]) >= self.clear_distance:
+                    break
+                self.drive(0.0, -side * self.clear_speed, 0.0)    # away from the partner
+                await self.tick()
+            self.drive(0.0, 0.0, 0.0)
+        why = await self.sync.gate(box, 'separated', 60.0, gone)
+        if why:
+            self.get_logger().warn(f'{box}: separation: {why} (the mission goes on)')
 
     async def run_skill(self, client, goal, phases, errors, state, goal_handle):
         def on_feedback(fb):
@@ -521,12 +817,13 @@ class MissionManager(Node):
         msg = result.message if result is not None else f'status {status}'
         return Outcome(False, code, msg)
 
-    async def run_action(self, client, goal, timeout, state, goal_handle, feedback=None):
+    async def run_action(self, client, goal, timeout, state, goal_handle, feedback=None,
+                         hold=None):
         """
         Send an action goal and wait for its result. Cancel the goal if an interruption occurs.
 
         Return (status, result). status None = interrupted,
-        'TIMEOUT' = the time limit was exceeded.
+        'TIMEOUT' = the time limit was exceeded, 'HELD' = `hold()` became true (goal cancelled).
         """
         if not client.wait_for_server(timeout_sec=5.0):
             return -1, None
@@ -536,12 +833,15 @@ class MissionManager(Node):
         result_future = handle.get_result_async()
         deadline = self.now() + timeout
         while not result_future.done():
-            if self.interrupted(state, goal_handle) or self.now() > deadline:
+            held = hold is not None and hold()
+            if self.interrupted(state, goal_handle) or self.now() > deadline or held:
                 timed_out = self.now() > deadline
                 await handle.cancel_goal_async()
                 end = self.now() + 30.0
                 while not result_future.done() and self.now() < end:
                     await self.tick()
+                if held and not timed_out and not self.interrupted(state, goal_handle):
+                    return 'HELD', None
                 return ('TIMEOUT' if timed_out else None), None
             await self.tick()
         res = result_future.result()

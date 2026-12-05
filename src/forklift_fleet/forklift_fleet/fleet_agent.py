@@ -25,9 +25,11 @@ import signal
 
 from action_msgs.msg import GoalStatus, GoalStatusArray
 from ament_index_python.packages import get_package_share_directory
-from forklift_fleet.humans import detect_humans, scan_points
+from forklift_fleet.humans import (carried_load_circles, detect_humans, load_circles,
+                                   scan_points)
 from forklift_fleet.pullover import ClearanceMap
 from forklift_interfaces.msg import ForkState, MissionStatus, RobotStatus, SafetyStatus
+from forklift_task_manager.mission_config import default_mission_path, load_mission
 from geometry_msgs.msg import Point, Pose, PoseArray, PoseWithCovarianceStamped
 from lifecycle_msgs.srv import GetState
 from nav_msgs.msg import Odometry, Path
@@ -191,6 +193,21 @@ class FleetAgent(Node):
                     + '/maps/warehouse.yaml').value)
             except Exception as exc:                   # no map: no person detection
                 self.get_logger().warn(f'person detection off: {exc}')
+        # the places of the joint loads (a wide load is not a person)
+        self.load_places = []
+        self.joint_parts = set()
+        try:
+            mission = load_mission(self.declare_parameter('mission_file', '').value
+                                   or default_mission_path())
+            self.joint_parts = {b for jl in mission.joint_loads for b in jl.parts}
+            for jl in mission.joint_loads:
+                for lay in (mission.joint_layout(jl), mission.joint_destination_layout(jl)):
+                    self.load_places += load_circles(lay.pose.x, lay.pose.y, lay.pose.yaw,
+                                                     lay.span)
+        except Exception as exc:
+            self.get_logger().warn(f'no places of joint loads: {exc}')
+        self.get_logger().info(f'joint loads: parts {sorted(self.joint_parts) or "none"}, '
+                               f'{len(self.load_places)} circles at their places')
         self.human_pub = self.create_publisher(PoseArray, 'fleet/humans', 10)
         self.human_next = 0.0
         self.create_subscription(LaserScan, 'scan_filtered', self._on_scan,
@@ -304,7 +321,14 @@ class FleetAgent(Node):
         pose = (t.transform.translation.x, t.transform.translation.y,
                 yaw_of(t.transform.rotation))
         # the other robots (body and forks) explain the points near them
-        exclude = []
+        exclude = list(self.load_places)
+        # (the mission state, not the load sensor: a half of the load of 20 kg is near its limit)
+        box = self.mission.current_box_id if self.mission is not None else ''
+        if box in self.joint_parts and box in self.mission.boxes_picked \
+                and box not in self.mission.boxes_delivered:
+            exclude += carried_load_circles(pose)       # the joint load in front of the forks
+            self.get_logger().info('carrying a joint load: its area is not a person',
+                                   throttle_duration_sec=30.0)
         for stamp, m in self.peers.values():
             if self.now() - stamp <= self.peer_timeout:
                 for d in (-1.2, -0.6, 0.0, 0.6, 1.2, 1.8, 2.4):

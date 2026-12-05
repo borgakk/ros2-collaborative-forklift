@@ -125,6 +125,8 @@ class JointLayout:
 # The pallet and the cargo of a joint load reach this far (m) over the outer parts.
 JOINT_PALLET_OVERHANG = 0.2
 JOINT_CARGO_OVERHANG = 0.2
+# The staging poses of the parts of a joint load are navigated to this much wider apart (m).
+JOINT_STAGE_SHIFT = 0.2
 MIN_JOINT_SPACING = 1.1       # m: two forklifts side by side (body 0.98 m) with a gap
 
 
@@ -170,6 +172,11 @@ class MissionConfig:
                 return jl
         return None
 
+    def is_joint_leader(self, box_id):
+        """Return True if the box is the first part of its joint load (the leader's part)."""
+        load = self.joint_of(box_id)
+        return load is not None and load.parts[0] == box_id
+
     def joint_layout(self, jl):
         """Return the JointLayout of a joint load at its pickups."""
         return _joint_layout([self.pickups[self.box(b).pickup] for b in jl.parts], jl.parts)
@@ -208,6 +215,27 @@ class MissionConfig:
 
     def destination_staging(self, destination_id):
         return self.staging_pose(self.destinations[destination_id].pose)
+
+    def apart_from_partners(self, box_id, staging, destination=False, shift=JOINT_STAGE_SHIFT):
+        """
+        Return the staging pose of a part of a joint load, moved `shift` m away from its partners.
+
+        The staging poses of two parts are 1.2 m apart (the forklifts are 0.98 m wide): Nav2 does
+        not drive into a goal that has a forklift 0.22 m beside it. The robots navigate to the
+        poses that are `shift` m wider apart (inside the tolerance of the staging pose), and the
+        alignment of the load-handling skill closes the gap. A normal box keeps its pose.
+        """
+        load = self.joint_of(box_id)
+        if load is None:
+            return staging
+        others = [self.destination_staging(self.box(b).destination) if destination
+                  else self.pickup_staging(b) for b in load.parts if b != box_id]
+        dx = staging.x - sum(o.x for o in others) / len(others)
+        dy = staging.y - sum(o.y for o in others) / len(others)
+        norm = math.hypot(dx, dy)
+        if norm < 1e-6:
+            return staging
+        return Pose2D(staging.x + shift * dx / norm, staging.y + shift * dy / norm, staging.yaw)
 
     def validate_payload(self, payload):
         """Examine a decoded payload. It never raises. Bad input gives valid=False."""

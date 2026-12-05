@@ -29,6 +29,8 @@ from forklift_control.load_handling_logic import (approach_command, ApproachGain
                                                   turn_command)
 from forklift_interfaces.action import PickupLoad, PlaceLoad, SetForkHeight
 from forklift_interfaces.msg import ForkState, QrDetectionArray, SafetyStatus
+from forklift_task_manager.joint_carry import slow_factor
+from forklift_task_manager.joint_sync import JointSync
 from forklift_task_manager.mission_config import default_mission_path, load_mission
 from geometry_msgs.msg import PoseStamped, TwistStamped
 from nav2_msgs.action import NavigateToPose
@@ -163,6 +165,11 @@ class LoadHandler(Node):
         self.load_state = self.create_client(SetBool, 'navigation/set_load_state')
         self.create_timer(0.05, self._on_tick)
         self.busy = False
+        # the points where the forklifts of a joint load wait for each other
+        self.sync = JointSync(self, self.mission)
+        self.sync_timeout = p('joint_sync_timeout', 240.0)
+        self.joint_lead_soft = p('joint_lead_soft', 0.03)     # m: the robot ahead may lead by this
+        self.joint_lead_hard = p('joint_lead_hard', 0.12)     # m: and stops at this lead
         for name, action, cb in (('handling/pickup', PickupLoad, self._pickup),
                                  ('handling/place', PlaceLoad, self._place)):
             ActionServer(self, action, name, execute_callback=cb,
@@ -227,6 +234,15 @@ class LoadHandler(Node):
     def check_cancel(self, goal_handle):
         if goal_handle.is_cancel_requested:
             raise HandlingFailure('CANCELED', 'cancelled by the client')
+
+    async def joint_gate(self, goal_handle, box_id, point):
+        """Wait for the other forklift(s) of a joint load at `point` (nothing for a normal box)."""
+        why = await self.sync.gate(box_id, point, self.sync_timeout,
+                                   lambda: goal_handle.is_cancel_requested)
+        if why == 'cancelled':
+            raise HandlingFailure('CANCELED', 'cancelled by the client')
+        if why:
+            raise HandlingFailure('PARTNER_FAILED', why)
 
     # ------------------------------------------------------------------ building blocks
 
@@ -315,6 +331,9 @@ class LoadHandler(Node):
         if kind == 'pickup' and not self.fork.load_detected:
             height = self.pickup_heights(self.mission.pickup_surface_height(dest_id)).insert
         elif kind == 'place' and self.fork.load_detected and dest_id in self.mission.destinations:
+            if any(b.destination == dest_id and self.mission.joint_of(b.box_id) is not None
+                   for b in self.mission.boxes):
+                return          # a joint load: both forks must rise together (after the gate)
             height = self.heights(self.mission.destinations[dest_id].surface_height).place_raised
         else:
             return
@@ -480,9 +499,13 @@ class LoadHandler(Node):
                 target.add(load)
 
     async def drive_to(self, goal_handle, phase, target_fn, gains, reverse=False,
-                       stall_check=False, timeout=None, straight_for=0.0):
+                       stall_check=False, timeout=None, straight_for=0.0, box_id=None):
         """
         Follow the line to the pose from target_fn() (odom frame) until the robot gets to it.
+
+        box_id: the box of a joint load. The robots of a joint load drive this segment in step:
+        each says how far it still has to go and the one that is ahead slows down (the load is
+        one rigid body on two pairs of forks: it slides when one robot is ahead of the other).
 
         straight_for: for this distance from the start the robot drives straight (no turning and
         no sideways motion). The forks are in the pallet then: a turn of 3 degrees swings the
@@ -497,12 +520,18 @@ class LoadHandler(Node):
                                   f'exceeds {self.max_segment:.1f} m (not at the staging pose)')
         deadline = self.now() + (timeout or (2.5 * dist / gains.max_speed + 10.0))
         stalled_since, feedback_due, blocked_since = None, 0.0, None
+        partners = self.sync.partners(box_id) if box_id else []
+        report_due, silent_since, last_tick = 0.0, None, self.now()
+        if partners:
+            self.sync.drive_begin(box_id, phase)
         while True:
             self.check_cancel(goal_handle)
             robot = self.pose_in(self.odom_frame)
             err = line_errors(robot, target_fn(), reverse)
             if err.remaining <= 0.005:
                 self.stop()
+                if partners:
+                    self.sync.drive_end(box_id, phase)
                 return err
             if self.holonomic:
                 v, vy, w = holonomic_command(err, gains, reverse, dist - err.remaining)
@@ -510,6 +539,27 @@ class LoadHandler(Node):
                 (v, w), vy = approach_command(err, gains, reverse, dist - err.remaining), 0.0
             if dist - err.remaining < straight_for:
                 w, vy = 0.0, 0.0
+            if partners:
+                now = self.now()
+                if now >= report_due:
+                    report_due = now + 0.1
+                    self.sync.drive_report(box_id, phase, err.remaining)
+                why = self.sync.board.aborted(partners, now)
+                if why:
+                    raise HandlingFailure('PARTNER_FAILED', f'partner failed ({why})')
+                lead = self.sync.drive_lead(box_id, phase, err.remaining)
+                if lead is None:
+                    silent_since = silent_since or now
+                    if now - silent_since > self.sync_timeout:
+                        raise HandlingFailure('PARTNER_FAILED', f'{phase}: the partner is silent')
+                    factor = 0.0
+                else:
+                    silent_since = None
+                    factor = slow_factor(lead, self.joint_lead_soft, self.joint_lead_hard)
+                if factor < 1.0:
+                    deadline += now - last_tick           # waiting for the partner is not slow
+                v, vy, w = v * factor, vy * factor, w * factor
+                last_tick = now
             rear = self.rear_state() if reverse else 'CLEAR'
             if rear in ('STOP', 'FAULT'):
                 # If an obstacle blocks the rear, wait (the safety filter holds the robot). Do not
@@ -682,9 +732,11 @@ class LoadHandler(Node):
                                       f'({self.fork.estimated_load_kg:.1f} kg on the forks)')
             surface = self.mission.box_pickup_surface_height(box.box_id)
             hp = self.pickup_heights(surface)       # from the floor or from a deck of a rack
-            await self.ensure_at_staging(goal_handle, self.mission.pickup_staging(box.box_id))
+            await self.ensure_at_staging(goal_handle, self.mission.apart_from_partners(
+                box.box_id, self.mission.pickup_staging(box.box_id)))
             self.publish_feedback(goal_handle, 'check_stationary')
             await self.require_stationary(goal_handle)
+            await self.joint_gate(goal_handle, box.box_id, 'staged')
             self.publish_feedback(goal_handle, 'forks_to_insertion_height')
             await self.set_fork(hp.insert, goal_handle)
 
@@ -742,6 +794,7 @@ class LoadHandler(Node):
             result.lateral_error = float(err.lateral)
             result.heading_error_deg = float(math.degrees(err.heading))
 
+            await self.joint_gate(goal_handle, box.box_id, 'aligned')
             # Insertion: straight along the docking line (at this
             # distance, the camera cannot see the QR code).
             dock = docking_pose(target.estimate(), self.dock_standoff())
@@ -750,7 +803,7 @@ class LoadHandler(Node):
                     dock, target.estimate(),
                     self.mission.pickup_surfaces[box.pickup].face_offset)
             await self.drive_to(goal_handle, 'insert', lambda: dock, self.insert_gains,
-                                stall_check=True)
+                                stall_check=True, box_id=box.box_id)
             await self.require_stationary(goal_handle)
             # The real position of the load on the forks (camera estimate before the insertion +
             # odometry of the insertion). The placement compensates for the insertion depth.
@@ -765,6 +818,7 @@ class LoadHandler(Node):
             log.info(f'load on forks: {self.load_in_base.x:.3f} m ahead (nominal '
                      f'{self.dock_standoff():.3f}), {100 * self.load_in_base.y:+.1f} cm lateral')
 
+            await self.joint_gate(goal_handle, box.box_id, 'inserted')
             self.publish_feedback(goal_handle, 'lift')
             await self.set_fork(hp.lift, goal_handle)
             self.publish_feedback(goal_handle, 'verify_load')
@@ -776,17 +830,18 @@ class LoadHandler(Node):
                 await self.set_fork(hp.insert, goal_handle)
                 staging = docking_pose(target.estimate(), self.staging_standoff())
                 await self.drive_to(goal_handle, 'back_out', lambda: staging,
-                                    self.reverse_gains, reverse=True)
+                                    self.reverse_gains, reverse=True, box_id=box.box_id)
                 raise HandlingFailure('PICKUP_NOT_VERIFIED', f'lift effort indicates '
                                       f'{load_kg:.1f} kg, expected ~{self.mission.load.mass:.0f}')
             log.info(f'pickup verified: {load_kg:.1f} kg on the forks')
             await self.set_loaded(True)
+            await self.joint_gate(goal_handle, box.box_id, 'lifted')
 
             # Move rearward to the staging pose. Nav2 starts from
             # the pose where it stopped the robot.
             staging = docking_pose(target.estimate(), self.staging_standoff())
             await self.drive_to(goal_handle, 'back_out', lambda: staging, self.reverse_gains,
-                                reverse=True)
+                                reverse=True, box_id=box.box_id)
             if surface > 0.0:
                 # the load is out of the rack: carry it low (the forks stayed at the deck height)
                 self.publish_feedback(goal_handle, 'lower_for_transport')
@@ -799,6 +854,8 @@ class LoadHandler(Node):
             result.error_code = getattr(PickupLoad.Result, f'ERROR_{f.code}')
             result.message = str(f)
             log.warn(f'pickup failed [{f.code}]: {f}')
+            if f.code != 'PARTNER_FAILED':
+                self.sync.abort(goal_handle.request.box_id, f'pickup {f.code}')
             goal_handle.canceled() if f.code == 'CANCELED' else goal_handle.abort()
         finally:
             self.stop()
@@ -837,9 +894,11 @@ class LoadHandler(Node):
             if self.fork is None or not self.fork.load_detected:
                 raise HandlingFailure('NOT_CARRYING', 'lift effort shows no load on the forks')
             h = self.heights(dest.surface_height)
+            # (a joint load arrives in formation: the true staging pose, not the wider one)
             await self.ensure_at_staging(goal_handle,
                                          self.mission.destination_staging(dest.dest_id))
             await self.require_stationary(goal_handle)
+            await self.joint_gate(goal_handle, box.box_id, 'staged')
             self.publish_feedback(goal_handle, 'forks_to_placement_height')
             await self.set_fork(h.place_raised, goal_handle)
 
@@ -852,7 +911,9 @@ class LoadHandler(Node):
             pre, dock = placement_poses(dest_load, carried,
                                         self.pre_standoff() - self.dock_standoff())
 
-            await self.drive_to(goal_handle, 'align', lambda: pre, self.approach_gains)
+            # (a joint load: the robots drive in step, else one pushes the load along the forks)
+            await self.drive_to(goal_handle, 'align', lambda: pre, self.approach_gains,
+                                box_id=box.box_id)
             await self.sleep(self.align_settle)
             # Make sure that the platform is there: compare the LiDAR
             # range to its front face with the map.
@@ -890,13 +951,15 @@ class LoadHandler(Node):
                          f'{100 * self.platform_face_margin:.0f} cm from the platform face '
                          f'(LiDAR {measured:.3f} m)')
 
+            await self.joint_gate(goal_handle, box.box_id, 'aligned')
             await self.drive_to(goal_handle, 'insert', lambda: dock, self.insert_gains,
-                                stall_check=True)
+                                stall_check=True, box_id=box.box_id)
             await self.require_stationary(goal_handle)
             end = line_errors(self.pose_in(self.odom_frame), dock)
             log.info(f'placement insertion ended: lateral {end.lateral * 100:.1f} cm, heading '
                      f'{math.degrees(end.heading):.1f} deg, {end.remaining * 100:+.1f} cm to go')
 
+            await self.joint_gate(goal_handle, box.box_id, 'inserted')
             self.publish_feedback(goal_handle, 'lower')
             await self.set_fork(h.release, goal_handle)
             await self.sleep(self.settle_time)
@@ -907,13 +970,14 @@ class LoadHandler(Node):
                                       'forks after lowering (platform not taking the load)')
             log.info(f'load released ({load_kg:.1f} kg left on the forks)')
             await self.set_loaded(False)
+            await self.joint_gate(goal_handle, box.box_id, 'released')
 
             # Move rearward to the staging pose. At the pre-insertion pose, the fork tips touch the
             # platform face. Nav2 would then start in collision.
             staging = docking_pose(dest_load, self.staging_standoff())
             await self.drive_to(goal_handle, 'retract', lambda: staging, self.reverse_gains,
                                 reverse=True, stall_check=True,
-                                straight_for=self.retract_straight)
+                                straight_for=self.retract_straight, box_id=box.box_id)
             # The forks must come out with no load (the robot would pull a caught pallet).
             after_kg = await self.measure_load(self.measure_time)
             if after_kg > self.release_max_kg:
@@ -971,6 +1035,8 @@ class LoadHandler(Node):
                                         PlaceLoad.Result.ERROR_PLACEMENT_NOT_VERIFIED)
             result.message = str(f)
             log.warn(f'placement failed [{f.code}]: {f}')
+            if f.code != 'PARTNER_FAILED':
+                self.sync.abort(goal_handle.request.box_id, f'placement {f.code}')
             goal_handle.canceled() if f.code == 'CANCELED' else goal_handle.abort()
         finally:
             self.stop()

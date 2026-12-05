@@ -282,6 +282,23 @@ def test_the_carry_mission_has_one_joint_load_of_two_halves_1_2_m_apart():
     assert west_at_pickup and east_at_destination
 
 
+def test_the_staging_of_a_joint_part_is_navigated_0_2_m_wider_apart():
+    m = load_mission(CARRY_FILE)
+    m1, m2 = m.pickup_staging('BOX_M1'), m.pickup_staging('BOX_M2')
+    a1, a2 = (m.apart_from_partners(b, s) for b, s in (('BOX_M1', m1), ('BOX_M2', m2)))
+    assert math.dist((a1.x, a1.y), (m1.x, m1.y)) == pytest.approx(0.2)
+    assert math.dist((a1.x, a1.y), (a2.x, a2.y)) == pytest.approx(
+        math.dist((m1.x, m1.y), (m2.x, m2.y)) + 0.4)
+    assert a1.yaw == m1.yaw
+    # the destinations too, and a normal box does not move
+    d = m.destination_staging(m.box('BOX_M1').destination)
+    assert math.dist((d.x, d.y), (m.apart_from_partners('BOX_M1', d, True).x, d.y)) == \
+        pytest.approx(0.2)
+    normal = load_mission(MISSION_FILE)
+    s = normal.pickup_staging('BOX_A')
+    assert normal.apart_from_partners('BOX_A', s) == s
+
+
 @pytest.mark.parametrize('mutate, message', [
     (lambda d: d['joint_loads'][0].update(parts=['BOX_M1']), 'two or more'),
     (lambda d: d['joint_loads'][0].update(parts=['BOX_M1', 'BOX_X']), 'not a box'),

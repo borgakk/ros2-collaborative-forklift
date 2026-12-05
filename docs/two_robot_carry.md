@@ -1,8 +1,10 @@
 # Two-robot carry: one big load, two forklifts
 
-Status 2026-12-05: step 1 (the open world) is built. Steps 2 to 5 are the plan; nothing of them
-exists yet. The plan is the result of a talk with the user; the numbers marked (choice) are open to
-change.
+Status 2026-12-05: steps 1 to 5 are built and the mission `warehouse_mission_carry.yaml` runs to
+the end in the open world, also with a person who walks through the hall (`MISSION_COMPLETE`; the
+load lands on the wide platform within 5 cm and 1.6 degrees of the target (0, 5.3, -90 deg) in
+the last three runs, flat, no contact). The sections below keep the plan; "What was built" (at the
+end) tells what differs from it.
 
 ## What the user asked for
 
@@ -88,3 +90,69 @@ no tilt over 8 degrees during the carry.
   distance (0.8 m)? The second code is 1.2 m aside, outside the field of view (to be measured).
 * Whether the high-lift and the low-lift robots lift to the same height (the Mecanum lift is 0.45 m,
   the big load goes to the floor shelf, 0.25 m, so both can).
+
+## What was built (differences from the plan)
+
+Start: `ros2 launch forklift_bringup multi_sim.launch.py world:=open mission:=carry`, or the
+whole test with `python3 scripts/person_test.py --world open --mission carry`.
+
+* **One rigid load** `qr_load_big_1`: pallet 0.8 x 2.4 m, cargo 0.6 x 2.2 x 0.5 m, 75 kg, one QR
+  code per half (`BOX_M1`, `BOX_M2`). Pick places `PICK_BIG_W/E`, drop places `SHELF_BIG_W/E`; the
+  load turns by 180 degrees on the way (BOX_M1: west half at the pickup, east half on the shelf).
+* **Allocation:** `forklift_fleet` gives both halves together (`dispatch_joint`, `joint_leader:
+  forklift_1` in `fleet.yaml`), or none. The partners are exempt from each other's zone, path and
+  rear conflicts; a person stops or releases both (no pull-over while carrying).
+* **Sync points without the coordinator:** topic `/fleet/joint_sync` (`joint_sync.py`):
+  "ARRIVED|box|point" and "ABORT|box|reason". Gates in `load_handler` before every step of the
+  pickup and the placement (staged, aligned, inserted, lifted / released), and `leader_staged`,
+  `carry_ready` in `mission_node`. A failure of one part aborts the other (`ERROR_PARTNER_FAILED`).
+* **Drives in step:** while the forks are in the pallet (insert, back_out, retract) each robot
+  reports "PROGRESS|box|phase|metres to go" (10 Hz). The robot that is ahead of its partner by more
+  than 3 cm slows down and stops at 12 cm (`slow_factor`). Without this, one robot backed out half a
+  metre before the other, the load slid about 15 cm forward on the forks, the placement used the
+  old position of the load on the forks, and the verification failed (0.18 to 0.26 m too deep).
+* **The carry** (`joint_carry.py`, `mission_node.py`): the leader drives with Nav2 at 0.3 m/s (set
+  with `FollowPath.desired_linear_vel`); the follower holds the pose `leader o offset` with
+  feedforward (leader speed plus the turn about the load centre) and a P term, and says its
+  error. The leader stops when the error is above 0.40 m and goes on below 0.15 m. The turn of the
+  rigid load about its centre is a drive on an arc of radius 0.6 m (v = -w * side, 0.25 rad/s).
+  After Nav2 has ended (its yaw tolerance is 8 degrees) the leader trims the heading of the whole
+  load to 1 degree. Without this trim the two robots corrected their own headings one by one at
+  the platform, which twisted the load on the forks and pushed it 16 cm deeper (run 17).
+* **Person layer:** the area of a joint load is not a person (`load_circles` at the places,
+  `carried_load_circles` while carrying). The fork pre-raise during navigation is skipped for joint
+  destinations (it toppled the load once).
+
+* **Rear safety:** the partner stands 1.1 to 1.2 m beside the robot, its edge at 0.62 to 0.70 m,
+  inside the normal rear corridor (half-width 0.64 m). The mission node tells `rear_safety`
+  (`rear_safety/joint`, transient local) when the robot has a joint box, and the corridor is then
+  0.54 m wide (`joint_side_margin`). Before this, a retract stopped for 90 s ("0.00 m behind") and
+  the mission failed.
+
+Results (`person_test.py --world open --mission carry`, scratch runs 15 to 20): run 15 (walker
+ghost): delivered 2/2, 222 s, load at (0.001, 5.327); run 18 (real walker): 242 s, (0.003, 5.285),
+-89.7 deg; run 20 (real walker, 14 stops for a person): 268 s, (0.045, 5.297), -88.4 deg; the
+person never was inside a forklift. Runs 16 and 17 failed before the heading trim and the narrow
+corridor were added (rear blocked 90 s; placement 0.18 m too deep).
+
+* **Footprint of the formation:** while a robot carries a joint load, `footprint_manager` (and the
+  scan self-filter) use `joint_footprint`: the own robot, the whole 2.4 m load and a box for the
+  partner (`navigation/joint_side`, +1 partner on the left, -1 right, published by the mission
+  node; the side does not change when the load turns, it is a rigid body). Nav2 (local costmap,
+  collision monitor) checks the whole formation against obstacles, and the partner and the load
+  are no obstacles for the LiDAR filters. The global planner still plans with a circle around
+  one robot: it does not know that the formation is 3 m wide (it is fine in the open hall, a
+  narrow passage would need a wider planner model).
+* **After the release** (`mission_node.separate`): the follower strafes 1.2 m away from the leader
+  and the leader waits for it (sync point `separated`). Before this both stood 1.2 m apart on the
+  side of the other one's home: the differential leader could not turn (rear swing zone) or
+  reverse, and the pair blocked each other for minutes (and touched). In run 25 the gap grows
+  from 1.2 to 2.7 m, the leader turns and both drive home without a conflict.
+* **The placement `align` drive** also goes in step (run 24: the robots were 0.26 m apart during
+  it and the load slid 10 cm forward on the forks).
+
+Run 25 (real walker): delivered 2/2, 216 s, load at (0.049, 5.271), -90.5 deg.
+
+Open points: after a failed placement forklift_2 once went to FAULT (not seen since the
+failures stopped); the follower's tracking error in a long stop of the leader was not measured;
+the same big load has not been tried in the old world (it does not fit the 1.2 m platforms).

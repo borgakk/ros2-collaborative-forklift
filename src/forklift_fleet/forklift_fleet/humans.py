@@ -31,6 +31,34 @@ def scan_points(ranges, angle_min, angle_increment, pose, sensor_x=0.0, min_rang
     return points
 
 
+def load_circles(x, y, yaw, span, reach=0.6, step=0.6, radius=0.55):
+    """
+    Return the circles (x, y, r) that cover a wide joint load that stands at (x, y, yaw).
+
+    The face of a load that is 2.4 m wide breaks into pieces of person size in a scan (the pockets
+    of the pallet), so the scan points on the load must not be taken for a person. The load
+    stands along its y axis (-sin yaw, cos yaw); `span` is the distance of the outer parts.
+    """
+    n = int(math.ceil((span / 2 + reach) / step))
+    return [(x - k * step * math.sin(yaw), y + k * step * math.cos(yaw), radius)
+            for k in range(-n, n + 1)]
+
+
+def carried_load_circles(pose, depth=(0.7, 1.2, 1.7), half_width=1.8, step=0.6, radius=0.55):
+    """
+    Return the circles (x, y, r) of the area in front of a robot where a joint load is carried.
+
+    Two robots carry a load 2.4 m wide: the scan of each robot sees the pieces of it (its own half
+    and the half of the partner) in front of the forks, and the pieces look like people. `pose` is
+    (x, y, yaw) of the robot; the circles lie `depth` m ahead, from -half_width to +half_width.
+    """
+    x, y, yaw = pose
+    c, s = math.cos(yaw), math.sin(yaw)
+    n = int(round(half_width / step))
+    return [(x + d * c - k * step * s, y + d * s + k * step * c, radius)
+            for d in depth for k in range(-n, n + 1)]
+
+
 def detect_humans(points, cmap, exclude=(), min_clear=0.4, gap=0.25, min_points=3,
                   min_size=0.15, max_size=0.7):
     """

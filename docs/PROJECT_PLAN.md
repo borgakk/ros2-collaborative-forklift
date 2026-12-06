@@ -140,8 +140,6 @@ These points assume two **identical** differential-drive robots. They are the pl
 - **Low level:** classical controllers (Nav2, formation control, optionally MPC).
 - **Machine learning:** later, and only for high-level choices (task allocation, route or
   strategy selection). Do not train RL to control a physically coupled load in Gazebo.
-- **VDA 5050:** optional communication layer on top of the fleet manager. It is not a motion
-  controller.
 
 Shared interfaces (topics, actions, config formats) must be agreed **before** two people build
 code that depends on each other. Put them in `docs/` and `forklift_interfaces`.
@@ -150,7 +148,7 @@ code that depends on each other. Put them in `docs/` and `forklift_interfaces`.
 
 | Member | Area | Main work |
 |---|---|---|
-| 1 | Fleet management | Scheduler, capability model, assignment, handover, cooperative orchestration, optional VDA 5050 |
+| 1 | Fleet management | Scheduler, capability model, assignment, handover, cooperative orchestration |
 | 2 | Robot models and control | High-lift and low-lift robots, Mecanum conversion, ros2_control, physics, load attachment |
 | 3 | Warehouse environment | Racks, stations, load placement, maps, generation tools |
 | 4 | Dynamic environment and testing | Actors, obstacle scenarios, metrics, data collection, plots |
@@ -220,22 +218,46 @@ The team: Can Karaağaoğlu, Borga Kasapoğlu, İrem Katrağ and Emre Yüksel (M
 ### Phase 7: Optional
 - [ ] Reinforcement learning at the high level
 - [ ] More advanced cooperative controller (MPC)
-- [ ] VDA 5050 layer (MQTT)
 - [ ] Extra warehouse scenarios
 
-### 7a. What stays open (2026-12-06)
+### 7a. What stays open (2026-12-07)
 
-- [ ] Pallet handover with a transfer station (scenario B) and the allocation of a load that
-      needs two robots to the handover rather than to the carry.
-- [ ] Every team member repeats the baseline on their own machine; the new how-to
-      (`docs/adding_places_and_maps.md`) gets its first check by a member who did not write it.
-- [ ] A long regression run (15 to 20 runs) of `mission:=carry` and a comparison of values for
-      `human_close_memory`. The values tried so far come from 6 runs.
+The project runs in simulation only. Real robots and VDA 5050 are not part of the plan.
+
+**Pallet handover (scenario B)**
+- [ ] Baseline without handover: three high loads (a third high place is needed) go to a far
+      destination, the high-lift robot does it alone. Measure the time with `scripts/regress.py`.
+- [ ] Handover: two legs for one box, the second leg waits for the first, the leg goes to the robot
+      that fits (lift height for the first, speed for the second), the QR check accepts the
+      intermediate destination, a floor transfer station with zone traffic.
+- [ ] Measure the same mission with handover and compare. The estimate is about 25 % faster for
+      three high loads and a 13 m way (230 s against 300 s); it is not measured.
+- [ ] Later: the second robot comes from the other side (a blocked robot): a QR code on both
+      faces of the box.
+
+**Reliability**
+- [ ] Run the Gazebo tests (`colcon test --packages-select forklift_test`, about 100 min). The last
+      full run is from 2026-10-29. Since then the global costmap, the planner, the coordinator and
+      the load handler changed.
+- [ ] A long regression run (15 to 20 runs) of `mission:=carry`, and a comparison of 2, 3 and 4 m
+      for `human_close_memory` (the 3 m come from 6 runs).
+- [ ] Running workers, several people, and the rate of false stops in a long run.
+- [ ] The largest localization error of one run was 29 cm / 7 deg (forklift_2, outside the carry);
+      the cause is not known. Only one run was measured.
+- [ ] Gazebo freezes now and then; the cause is not known.
+
+**Map and planner**
+- [ ] A large hall (the next group enlarges the map; the handover shows its benefit only there).
 - [ ] A narrow aisle where the planner `Formation` shows its benefit: the columns of the normal
       hall (2.7 m apart) are too tight for the formation of 2.5 m, so `world:=columns` has them
       5 m apart.
-- [ ] Running workers, several people, and a rate of false stops in a long run.
-- [ ] Real hardware: nothing in this repository runs on real robots.
+
+**Team and documents**
+- [ ] A member who did not write `docs/adding_places_and_maps.md` follows it from start to end.
+- [ ] Every team member repeats the baseline on their own machine; `rviz:=true` and `colcon test`
+      for all packages are not tried yet.
+- [ ] The older pages (for example `multi_robot_coordination.md`) are not reviewed line by line
+      for this version.
 - [ ] Optional items of phase 7.
 
 ### Good first tasks (for less experienced members)
@@ -297,5 +319,4 @@ The team: Can Karaağaoğlu, Borga Kasapoğlu, İrem Katrağ and Emre Yüksel (M
 - Where are the transfer stations, and how large is the warehouse?
 - Mecanum simulation: simplified model or real wheel contact?
 - Which metrics go into the final report?
-- Is VDA 5050 required, or only optional if time remains?
 - Deadlines and milestones of the course (add dates here).

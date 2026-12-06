@@ -152,8 +152,7 @@ or a last QR measurement nearer to the pallet.
 * **One load type** (dimensions from the mission configuration). One pallet on each platform,
   one level.
 * **Physics:** DART contact with μ 0.6–0.8 and low accelerations (≤ 0.4 m/s²). Harder braking
-  or forks with no tilt on real hardware can cause different behavior. There is no mast tilt to
-  hold the load.
+  or forks with no tilt can cause different behavior. There is no mast tilt to hold the load.
 
 ## Faster handling (2026-11-26)
 

@@ -101,7 +101,6 @@ includes the body, the rear LiDAR housing and the fork tines.
 * **Multi-forklift repeatability:** the two-robot mission completed 3/3 in the last 4 runs
   (three test runs, one manual run). Previous development runs failed for the causes in the
   table above.
-* **Hardware:** no tests.
 
 ## Open problems
 

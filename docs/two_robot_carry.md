@@ -190,6 +190,12 @@ from the target) forklift_1's camera did not get 5 detections of its QR code in 
 before it fails, and the counters also show which box id was chosen (`chosen:<id>`), so the next
 case can be told apart. Runs 39 and 40 passed without needing the second window.
 
-Open points: after a failed placement forklift_2 once went to FAULT (not seen since the
-failures stopped); the follower's tracking error in a long stop of the leader was not measured;
-the same big load has not been tried in the old world (it does not fit the 1.2 m platforms).
+Follower tracking error (`/fleet/joint_error`, run 41, 785 samples in the carry phase): mean
+3.1 cm, 95th percentile 11.7 cm, maximum 18.7 cm. The peaks (4 of them above 15 cm) are at the
+start or end of a leader move and fall back within about a second. In the longest stop of the
+leader (about 5 s) the error stayed below 2.1 cm. The load stayed rigid in all runs.
+
+Open points: after a failed placement forklift_2 once went to FAULT (that happens only when the
+mission fails for good with a load on the forks; the joint retry now comes first, run 35); the
+cause of the missed QR check in run 37 is not known; the same big load has not been tried in the
+old world (it does not fit the 1.2 m platforms).

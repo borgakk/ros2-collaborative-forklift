@@ -207,6 +207,25 @@ x offset (the load slides on the forks), a new measure took that as normal, and 
 Run 45: both retried, delivered 2/2 in 245 s, load at (0.036, 5.308), -90.7 deg, placed 7 cm from
 the target.
 
+Camera check of the placement by the partner. In runs 37 and 48 a good placement (load within a
+few cm) failed the mission: the camera of forklift_1 did not see its own QR code (once "not
+seen", once "the load ahead is BOX_M2", the code of the other half). The mission then failed with
+the robot standing still, and the test person stood next to it for 67 to 73 s (the "touching"
+numbers of those runs; the robot could not move away). The load is rigid, so now a robot whose own
+camera check fails accepts the placement if the partner confirmed its part (sync point `verified`,
+`verify_partner_wait` 10 s). A placement that is seen but off the target still fails. Test:
+`FORKLIFT_TEST_FAIL_FIRST_VERIFY=BOX_M1` (run 49: forklift_1 failed its own check, the partner
+confirmed, 2/2 in 141 s, load at (0.027, 5.315), -89.7 deg). Runs 50 and 51 without a hook:
+2/2 in 170 and 190 s.
+
+Person layer (not a fix, a note). The run 42 case (the forklift crept towards a person who stood
+still after the person went out of its view while it reversed) can be reduced if a person who
+stood still is remembered after the robots lose sight of them (`HumanTracker(stand_memory)`,
+`human_stand_memory` in fleet.yaml, forgotten as soon as a robot looks at the place and sees
+nobody). With 15 s the carry took 320 s instead of about 110 s in run 46 (long stops of 25 to 30 s
+for a person who had gone), so the option is OFF (0.0). It has unit tests and can be tried with
+smaller values.
+
 Open points: after a failed placement forklift_2 once went to FAULT (that happens only when the
 mission fails for good with a load on the forks; the joint retry now comes first, run 35); the
 cause of the missed QR check in run 37 is not known; the same big load has not been tried in the

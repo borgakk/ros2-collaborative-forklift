@@ -152,7 +152,7 @@ class Coordinator(Node):
             ('humans', True), ('human_radius', 2.5), ('human_clear_time', 1.5),
             ('human_horizon', 6.0), ('human_way_clear', 1.6), ('human_corridor', 2.2),
             ('human_reach', 2.2), ('human_cooldown', 1.0), ('human_home_clear', 2.6),
-            ('human_trail', 20.0),
+            ('human_trail', 20.0), ('human_stand_memory', 0.0),
             ('human_backup', 1.0), ('human_backup_speed', 0.4), ('human_swing', 1.8),
             ('pullover_turn_cost', 0.0),
             ('joint_leader', ''),
@@ -208,9 +208,10 @@ class Coordinator(Node):
         self.status_subs = {rid: self.create_subscription(
             RobotStatus, f'/{rid}/fleet/robot_status', self._on_status, 10) for rid in ids}
         # People that the robots see (fleet_agent: person-sized clusters of the LiDAR scan).
-        self.tracker = HumanTracker()
-        self.human_subs = [self.create_subscription(PoseArray, f'/{rid}/fleet/humans',
-                                                    self._on_humans, 10) for rid in ids]
+        self.tracker = HumanTracker(stand_memory=self.cfg['human_stand_memory'])
+        self.human_subs = [self.create_subscription(
+            PoseArray, f'/{rid}/fleet/humans',
+            lambda msg, rid=rid: self._on_humans(msg, rid), 10) for rid in ids]
         self.create_timer(10.0, self._status_watchdog)
         self.status_pub = self.create_publisher(FleetStatus, '/fleet/status', latched)
         self.conflict_pub = self.create_publisher(ConflictEvent, '/fleet/conflicts', 10)
@@ -268,8 +269,13 @@ class Coordinator(Node):
                 self.status_subs[rid] = self.create_subscription(
                     RobotStatus, f'/{rid}/fleet/robot_status', self._on_status, 10)
 
-    def _on_humans(self, msg):
-        self.tracker.update(self.now(), [(p.position.x, p.position.y) for p in msg.poses])
+    def _on_humans(self, msg, rid=None):
+        found = [(p.position.x, p.position.y) for p in msg.poses]
+        self.tracker.update(self.now(), found)
+        r = self.robots.get(rid)
+        if r is not None and r.pose is not None and r.status is not None:
+            # a robot that looks at the place of a remembered person and sees nobody there
+            self.tracker.see((r.pose[0], r.pose[1], r.status.yaw), found)
 
     def _on_status(self, msg):
         r = self.robots.get(msg.robot_id)

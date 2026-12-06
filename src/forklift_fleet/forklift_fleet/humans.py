@@ -105,12 +105,25 @@ class HumanTracker:
     of them was seen once. The tracker also estimates the velocity of each person (smoothed).
     """
 
-    def __init__(self, timeout=1.5, merge=0.8, min_hits=3):
+    def __init__(self, timeout=1.5, merge=0.8, min_hits=3, stand_memory=0.0, stand_speed=0.25):
         self.timeout, self.merge, self.min_hits = timeout, merge, min_hits
+        # A person who stood still when the last robot lost sight of them stays for up to
+        # `stand_memory` s (0 = off) or until a robot looks at the place and sees nobody
+        # (`see`): a person does not vanish, a robot that reverses or turns only stops seeing them.
+        self.stand_memory, self.stand_speed = stand_memory, stand_speed
         self.people = []                 # [(t, (x, y), hits, (vx, vy))]
+        self.remembered = []             # [(t, (x, y))] people who stood when they were lost
         self.history = []                # [(t, (x, y))] where confirmed people walked
 
     def update(self, now, detections):
+        if self.stand_memory > 0:
+            for t, p, hits, v in self.people:
+                if now - t > self.timeout and hits >= self.min_hits \
+                        and math.hypot(*v) < self.stand_speed:
+                    self.remembered.append((t, p))
+            self.remembered = [(t, p) for t, p in self.remembered
+                               if now - t <= self.stand_memory
+                               and not any(math.dist(p, d) <= self.merge for d in detections)]
         self.people = [e for e in self.people if now - e[0] <= self.timeout]
         self.history = [(t, p) for t, p in self.history if now - t <= 120.0]
         for d in detections:
@@ -132,14 +145,35 @@ class HumanTracker:
         """Return the points where people walked in the last `memory` s (a patrol comes back)."""
         return [p for t, p in self.history if now - t <= memory]
 
+    def see(self, pose, detections, fov=math.radians(50.0), near=1.0, far=4.5):
+        """
+        Forget the remembered people that a robot at `pose` (x, y, yaw) looks at and does not see.
+
+        `detections` are the people that this robot sees now (an empty list is a scan without
+        any). The place must be in front of the robot, `near` to `far` m away.
+        """
+        x, y, yaw = pose
+        keep = []
+        for t, p in self.remembered:
+            d = math.dist(p, (x, y))
+            bearing = math.atan2(p[1] - y, p[0] - x) - yaw
+            bearing = math.atan2(math.sin(bearing), math.cos(bearing))
+            looked_at = near <= d <= far and abs(bearing) <= fov
+            if not looked_at or any(math.dist(p, q) <= self.merge + 0.4 for q in detections):
+                keep.append((t, p))
+        self.remembered = keep
+
     def positions(self, now):
         return [p for t, p, hits, v in self.people
-                if now - t <= self.timeout and hits >= self.min_hits]
+                if now - t <= self.timeout and hits >= self.min_hits] + [
+                    p for t, p in self.remembered if now - t <= self.stand_memory]
 
     def tracks(self, now):
         """Return [(position, velocity)] of the confirmed people."""
         return [(p, v) for t, p, hits, v in self.people
-                if now - t <= self.timeout and hits >= self.min_hits]
+                if now - t <= self.timeout and hits >= self.min_hits] + [
+                    (p, (0.0, 0.0)) for t, p in self.remembered
+                    if now - t <= self.stand_memory]
 
 
 def predicted_way(position, velocity, horizon=6.0, min_speed=0.25, spacing=0.5):

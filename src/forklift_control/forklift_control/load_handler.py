@@ -124,6 +124,7 @@ class LoadHandler(Node):
         self.retry_backoff = p('retry_backoff', 0.4)
         self.detect_timeout = p('detection_timeout', 8.0)
         self.min_detections = p('min_detections', 5)
+        self.verify_partner_wait = p('verify_partner_wait', 10.0)   # s: wait for the partner
         self.stationary_timeout = p('stationary_timeout', 5.0)
         self.stall_time = p('stall_time', 2.0)
         self.lift_timeout = p('lift_timeout', 30.0)
@@ -250,8 +251,8 @@ class LoadHandler(Node):
         """
         Test hook: FORKLIFT_TEST_FAIL_FIRST_<step>=<box> makes the first try of that step fail.
 
-        `step` is PICKUP or PLACE. It is used to test the joint retry (both forklifts try
-        again). It is off by default.
+        `step` is PICKUP, PLACE or VERIFY (the camera check of a placement). It is used to test
+        the joint retry (both forklifts try again). It is off by default.
         """
         wanted = os.environ.get(f'FORKLIFT_TEST_FAIL_FIRST_{step}')
         if wanted == box_id and step not in self.injected:
@@ -1028,10 +1029,29 @@ class LoadHandler(Node):
             # it sees a load on the floor), then they go down.
             self.publish_feedback(goal_handle, 'verify')
             self.detections = None
-            target, _ = await self.identify_at_destination(box, goal_handle)
+            target = None
+            try:
+                target, _ = await self.identify_at_destination(box, goal_handle)
+            except HandlingFailure as own:
+                # The camera of this robot cannot see its own QR code (it stands a little off its
+                # half of the load, or a person hides it). The load is rigid: if the partner saw
+                # its QR code at the right place, the load is there.
+                if not await self.sync.wait_verified(box.box_id, self.verify_partner_wait,
+                                                     lambda: goal_handle.is_cancel_requested):
+                    raise
+                log.warn(f'{box.box_id}: {own}; the partner confirmed the load')
             if lowering is None:
                 lowering = await self.start_fork(h.insert)
             await self.finish_fork(lowering, goal_handle)
+            if target is None:
+                result.placement_error = float('nan')
+                result.placement_yaw_error_deg = float('nan')
+                result.success = True
+                result.message = (f'{box.box_id} placed at {dest.dest_id} (confirmed by the '
+                                  'camera of the partner, not by its own)')
+                log.info(result.message)
+                goal_handle.succeed()
+                return result
             seen = self.frame_transform('map', self.odom_frame).compose(target.estimate())
             result.placement_error = float(math.hypot(seen.x - dest.pose.x, seen.y - dest.pose.y))
             yaw_err = math.atan2(math.sin(seen.yaw - dest.pose.yaw),
@@ -1042,6 +1062,7 @@ class LoadHandler(Node):
                 raise HandlingFailure(
                     'PLACEMENT_NOT_VERIFIED', f'{box.box_id} seen {result.placement_error:.2f} m'
                     f' / {math.degrees(yaw_err):.1f} deg from {dest.dest_id}')
+            self.sync.verified(box.box_id)
             result.success = True
             result.message = (f'{box.box_id} placed at {dest.dest_id} '
                               f'({result.placement_error * 100:.0f} cm from target)')
@@ -1064,6 +1085,7 @@ class LoadHandler(Node):
 
     async def identify_at_destination(self, box, goal_handle):
         try:
+            self.inject_failure(box.box_id, 'VERIFY')
             try:
                 return await self.identify(box, goal_handle)
             except HandlingFailure as first:

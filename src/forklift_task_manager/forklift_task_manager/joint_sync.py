@@ -18,6 +18,7 @@ ABORT_KEEP = 30.0       # s: an abort stays valid (a robot may reach the next ga
 PERIOD = 0.25           # s: repeat period
 ORDER = ('staged', 'aligned', 'inserted', 'lifted', 'released')   # one pickup or placement
 PROGRESS_FRESH = 0.8    # s: the distance a partner still has to drive is valid for this long
+VERIFIED_KEEP = 30.0     # s: a robot that verified its placement says so for this long
 PROGRESS_KEEP = 10.0    # s: a robot that finished a drive says so (0 m to go) for this long
 
 
@@ -73,6 +74,7 @@ class SyncBoard:
     def restart(self, box, now):
         """Start a new try of this robot: the failures of before are not valid for it any more."""
         self.floor = now
+        self.waiting.pop((box, 'verified'), None)       # (not for the new try)
         self.aborts.pop(box, None)             # and this robot stops saying that it failed
 
     def lead(self, partners, phase, mine, now):
@@ -194,6 +196,25 @@ class JointSync:
     def withdraw(self, box, point):
         """Take back an announcement."""
         self.board.passed(box, point, self.node.now())
+
+    def verified(self, box):
+        """Say that the camera confirmed the placement of this part (the load is rigid)."""
+        if self.partners(box):
+            self.announce(box, 'verified')
+            self.board.passed(box, 'verified', self.node.now() + VERIFIED_KEEP - LINGER)
+
+    async def wait_verified(self, box, timeout, is_cancelled=lambda: False):
+        """Return True if a partner confirmed the placement of its part within `timeout` s."""
+        partners = self.partners(box)
+        start = self.node.now()
+        while partners and self.node.now() - start <= timeout and not is_cancelled():
+            now = self.node.now()
+            if self.board.aborted(partners, now):
+                return False
+            if self.board.ready(partners, 'verified', now):
+                return True
+            await self.node.tick()
+        return False
 
     async def gate(self, box, point, timeout, is_cancelled=lambda: False):
         """

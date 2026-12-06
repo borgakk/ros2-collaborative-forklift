@@ -149,3 +149,58 @@ def test_carried_load_circles_cover_the_area_in_front_of_the_forks():
         assert any(math.dist(p, (c[0], c[1])) <= c[2] for c in circles)
     # a point behind the robot is not
     assert not any(math.dist((1.0, 1.0), (c[0], c[1])) <= c[2] for c in circles)
+
+
+def stood(tracker, at, until=2.0):
+    for i in range(int(until / 0.2)):
+        tracker.update(0.2 * i, [at])
+    return 0.2 * (int(until / 0.2) - 1)
+
+
+def test_a_person_who_stood_is_remembered_after_the_robots_lose_sight():
+    t = HumanTracker(stand_memory=15.0)
+    last = stood(t, (2.0, 2.0))
+    t.update(last + 5.0, [])                       # nobody reports them for 5 s
+    assert t.positions(last + 5.0) == [(2.0, 2.0)]
+    (p, v), = t.tracks(last + 5.0)
+    assert v == (0.0, 0.0)
+    assert t.positions(last + 20.0) == []          # the memory ends
+
+
+def test_memory_is_off_by_default_and_for_a_person_who_walked():
+    t = HumanTracker()
+    last = stood(t, (2.0, 2.0))
+    t.update(last + 5.0, [])
+    assert t.positions(last + 5.0) == []
+    w = HumanTracker(stand_memory=15.0)
+    for i in range(30):                            # walks 0.6 m/s
+        w.update(0.2 * i, [(0.12 * i, 1.5)])
+    w.update(0.2 * 29 + 5.0, [])
+    assert w.positions(0.2 * 29 + 5.0) == []
+
+
+def test_a_robot_that_looks_at_the_place_and_sees_nobody_ends_the_memory():
+    t = HumanTracker(stand_memory=15.0)
+    last = stood(t, (2.0, 2.0))
+    t.update(last + 3.0, [])
+    t.see((-1.0, 2.0, math.pi), [])                # looks away: the person stays
+    assert t.positions(last + 3.0) == [(2.0, 2.0)]
+    t.see((6.0, 2.0, math.pi), [])                 # 4 m away, facing the place, in range
+    assert t.positions(last + 3.0) == []
+
+
+def test_a_robot_that_sees_the_person_there_keeps_the_memory_and_a_near_robot_does_not_decide():
+    t = HumanTracker(stand_memory=15.0)
+    last = stood(t, (2.0, 2.0))
+    t.update(last + 3.0, [])
+    t.see((5.0, 2.0, math.pi), [(2.1, 2.0)])       # facing it, and the person is detected
+    assert len(t.positions(last + 3.0)) == 1
+    t.see((2.5, 2.0, math.pi), [])                 # 0.5 m: closer than the detector can judge
+    assert len(t.positions(last + 3.0)) == 1
+
+
+def test_a_new_detection_replaces_the_memory():
+    t = HumanTracker(stand_memory=15.0)
+    last = stood(t, (2.0, 2.0))
+    t.update(last + 3.0, [(2.1, 2.0)])
+    assert t.remembered == []

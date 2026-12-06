@@ -118,3 +118,15 @@ def test_points_that_are_not_in_the_sequence_need_an_exact_match():
     board = SyncBoard()
     board.hear('ARRIVED', 'B2', 'carry_ready', 10.0)
     assert not board.ready(['B2'], 'leader_staged', 10.5)
+
+
+def test_a_verified_part_is_known_while_it_is_repeated_and_not_after_a_restart():
+    b = SyncBoard()
+    b.hear('ARRIVED', 'BOX_M2', 'verified', 10.0)
+    assert b.ready(['BOX_M2'], 'verified', 10.5)
+    assert not b.ready(['BOX_M2'], 'verified', 12.0)       # not repeated any more
+    b.arrive('BOX_M1', 'verified')
+    b.passed('BOX_M1', 'verified', 100.0)
+    assert any('verified' in m for m in b.messages(50.0))
+    b.restart('BOX_M1', 60.0)
+    assert not any('verified' in m for m in b.messages(61.0))

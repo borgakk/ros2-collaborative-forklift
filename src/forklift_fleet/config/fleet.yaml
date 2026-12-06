@@ -70,6 +70,7 @@ fleet_coordinator:
     human_reach: 2.2               # m: a person this near to the body of a stopped robot makes it pull over at once
     human_home_clear: 2.6          # m: a robot does not drive home or park while a person is (or just was) this near to its home
     human_trail: 20.0              # s: a spot for a pull over also keeps away from the places where a person walked in this time
+    human_stand_memory: 0.0        # s (0 = off; 15 made the runs slower): a person who stood still when robots lost sight of them stays known (until a robot looks at the place and sees nobody)
     human_soft: true               # a person who walks past or away does not stop a robot (only one on course or very close)
     human_hard: 1.5                # m: a walking person this near to the body of a robot always stops it
     human_swing: 1.8               # m: a person this near to a robot (the swing of the forks: 1.45 m + the person) -> no turn on the spot

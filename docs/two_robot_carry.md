@@ -195,6 +195,18 @@ Follower tracking error (`/fleet/joint_error`, run 41, 785 samples in the carry 
 start or end of a leader move and fall back within about a second. In the longest stop of the
 leader (about 5 s) the error stayed below 2.1 cm. The load stayed rigid in all runs.
 
+Joint retry of the carry (Nav2 goal of forklift_1 cancelled 20 s after the carry starts, with
+`ros2 service call /forklift_1/navigate_to_pose/_action/cancel_goal action_msgs/srv/CancelGoal "{}"`;
+runs 43 to 45). Run 43 found two faults in `follow_carry`: the follower saw the old `abort` flag of
+the leader and used up its retries in 3 s, and after a failure it did not announce `carry_ready`
+again, so the leader waited for it until the timeout. Now the follower waits for the leader to start
+again (`retry_wait` 20 s) and announces on every try. Run 44 then showed that the follower must not
+measure its place again in a retry: after the failure the robots stood up to 0.47 m off the nominal
+x offset (the load slides on the forks), a new measure took that as normal, and the placement was
+0.19 to 0.29 m too deep. Now the place of the first try is kept until the success or a new pickup.
+Run 45: both retried, delivered 2/2 in 245 s, load at (0.036, 5.308), -90.7 deg, placed 7 cm from
+the target.
+
 Open points: after a failed placement forklift_2 once went to FAULT (that happens only when the
 mission fails for good with a load on the forks; the joint retry now comes first, run 35); the
 cause of the missed QR check in run 37 is not known; the same big load has not been tried in the

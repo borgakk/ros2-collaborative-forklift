@@ -154,6 +154,7 @@ class MissionManager(Node):
         # wide load and a partner beside it the leader plans with more clearance from walls and
         # obstacles; the local controller checks the full formation footprint along the path.
         self.carry_clearance = p('carry_clearance', 1.3)        # m (normal: 0.66)
+        self.retry_wait = p('retry_wait', 20.0)                 # s: time for a failed leader
         self.normal_clearance = p('normal_clearance', 0.66)
         self.clear_distance = p('joint_clear_distance', 1.2)    # m: the follower moves away
         self.clear_speed = p('joint_clear_speed', 0.25)         # m/s
@@ -480,6 +481,7 @@ class MissionManager(Node):
         self.prepare_forks(f'pickup:{self.mission.box(self.fsm.current_box).pickup}')
         box = self.fsm.current_box
         self.sync.restart(box)                       # a new try: old failures do not count
+        self.joint_offset = None                     # a new pickup: a new place beside the leader
         if self.sync.partners(box) and not self.mission.is_joint_leader(box):
             # The follower (it can move sideways) comes after the leader: a forklift with long
             # forks turns on the spot only where nothing stands within 1.7 m.
@@ -661,8 +663,17 @@ class MissionManager(Node):
 
     async def follow_carry(self, box, state, goal_handle):
         """Follower: keep the place in the frame of the leader until the leader is there."""
-        deadline = self.now() + self.nav_timeout
+        # The place stays the same in a retry: after a failure the robots can stand some
+        # decimetres off it (the load slides on the forks), and a place measured then would
+        # make that the new normal. It is forgotten at the success and at a new pickup.
+        return await self._follow_carry(box, state, goal_handle)
+
+    async def _follow_carry(self, box, state, goal_handle):
+        started = self.now()
+        deadline = started + self.nav_timeout
         done_at = None
+        live = False        # the leader has shown a flag of this try (not the one of the last try)
+        announced = False
         while True:
             if self.interrupted(state, goal_handle):
                 self.drive(0.0, 0.0, 0.0)
@@ -676,10 +687,18 @@ class MissionManager(Node):
                 await self.tick()
                 continue
             _, leader, twist, flag = msg
-            if flag == 'abort':
+            live = live or flag != 'abort'
+            # An 'abort' that the leader published before this try (its last failure) is not
+            # news: the follower waits for the leader to start again (the flag then changes).
+            # A leader that does not start again within 20 s has given up.
+            if flag == 'abort' and (live or self.now() - started > self.retry_wait):
                 self.drive(0.0, 0.0, 0.0)
                 self.sync.withdraw(box, 'carry_ready')
                 return Outcome(False, 'PARTNER_FAILED', 'the leader of the load stopped')
+            if flag == 'abort':
+                self.drive(0.0, 0.0, 0.0)
+                await self.tick()
+                continue
             if self.joint_offset is None:
                 # the place of the follower: where it stands now beside the leader (at rest)
                 off = relative(leader, mine)
@@ -690,6 +709,8 @@ class MissionManager(Node):
                 self.joint_offset = off
                 self.get_logger().info(f'carry: place in the frame of the leader '
                                        f'({off[0]:.2f}, {off[1]:.2f} m, {off[2]:.2f} rad)')
+            if not announced:
+                announced = True
                 self.sync.announce(box, 'carry_ready')
             err = tracking_error(leader, self.joint_offset, mine)
             self.error_pub.publish(Float32(data=float(err)))

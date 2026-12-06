@@ -25,19 +25,32 @@ import numpy as np
 
 SIM = pathlib.Path(__file__).resolve().parents[1]
 NAV = SIM.parent / 'forklift_navigation'
-WORLD_IN, WORLD_OUT = SIM / 'worlds' / 'warehouse.sdf', SIM / 'worlds' / 'warehouse_open.sdf'
-MAP_IN, MAP_OUT = NAV / 'maps' / 'warehouse.pgm', NAV / 'maps' / 'warehouse_open.pgm'
-YAML_IN, YAML_OUT = NAV / 'maps' / 'warehouse.yaml', NAV / 'maps' / 'warehouse_open.yaml'
+WORLD_IN = SIM / 'worlds' / 'warehouse.sdf'
+MAP_IN, YAML_IN = NAV / 'maps' / 'warehouse.pgm', NAV / 'maps' / 'warehouse.yaml'
+# world:=open (no columns) and world:=columns (the same, but with the two columns moved apart).
+# The columns of the normal hall stand at x = -1.5 and 1.5: the clear gap of 2.7 m is hardly wider
+# than the formation of two forklifts and the load (about 2.5 m), so it cannot pass between them
+# and the Dubin planner finds no way around (docs/two_robot_carry.md). At x = +-2.5 the gap is
+# 4.7 m.
+COLUMN_X = 2.5
+OLD_COLUMN_X = 1.5
+VARIANTS = {'open': None, 'columns': COLUMN_X}
 
 PLATFORM_WIDTH = 2.8        # m, SHELF_02 and the pickup marking PICK_02 (the load is 2.4 m wide)
-HEADER = ('<!-- scripts/make_open_world.py made this file from warehouse.sdf: no columns, a wide '
+HEADER = ('<!-- scripts/make_open_world.py made this file from warehouse.sdf: {columns}, a wide '
           'SHELF_02 and a wide PICK_02 marking. Do not edit it. -->\n')
 
 
-def make_world(text):
-    text, n = re.subn(r'\n    <!-- =+ Columns =+ -->\n    <model name="columns">.*?</model>\n',
-                      '\n', text, flags=re.S)
-    assert n == 1, 'columns model not found'
+def make_world(text, columns_at=None):
+    pattern = r'\n    <!-- =+ Columns =+ -->\n    <model name="columns">.*?</model>\n'
+    assert len(re.findall(pattern, text, flags=re.S)) == 1, 'columns model not found'
+    if columns_at is None:
+        text = re.sub(pattern, '\n', text, flags=re.S)
+    else:
+        for old, new in ((-OLD_COLUMN_X, -columns_at), (OLD_COLUMN_X, columns_at)):
+            pose = f'<pose>{old} 0 1.25 0 0 0</pose>'
+            assert text.count(pose) == 2, pose
+            text = text.replace(pose, f'<pose>{new} 0 1.25 0 0 0</pose>')
     for tag in ('shelf_02', 'shelf_02_v'):
         old = (f'name="{tag}"><pose>0.0 5.3 0.125 0 0 0</pose><geometry><box><size>1.2 1.0 0.25'
                f'</size>')
@@ -47,11 +60,13 @@ def make_world(text):
            '          <geometry><box><size>1.2 1.2 0.001</size>')
     assert text.count(old) == 1, 'pick_02 marking'
     text = text.replace(old, old.replace('1.2 1.2', f'{PLATFORM_WIDTH} 1.2'))
-    return text.replace('<sdf version', HEADER + '<sdf version', 1) if HEADER not in text else text
+    header = HEADER.format(columns='no columns' if columns_at is None
+                           else f'the columns at x = +-{columns_at}')
+    return text.replace('<sdf version', header + '<sdf version', 1)
 
 
-def make_map(image, meta_text):
-    """Erase the two columns and draw the wide SHELF_02 in the style of the SLAM map."""
+def make_map(image, meta_text, columns_at=None):
+    """Erase the two columns (unless kept) and draw the wide SHELF_02 as the SLAM map has it."""
     res = float(re.search(r'^resolution:\s*([0-9.]+)', meta_text, re.M).group(1))
     ox, oy = [float(v) for v in re.findall(r'^- (-?[0-9.]+)$', meta_text, re.M)[:2]]
     h = image.shape[0]
@@ -63,7 +78,11 @@ def make_map(image, meta_text):
         return h - 1 - int(round((y - oy) / res))
 
     out = image.copy()
-    for cx in (-1.5, 1.5):                                  # the columns (0.3 m square)
+    for cx in (-OLD_COLUMN_X, OLD_COLUMN_X):                # the columns (0.3 m square)
+        if columns_at is not None:                          # draw it again where it stands now
+            nx = cx / OLD_COLUMN_X * columns_at
+            patch = image[row(0.35):row(-0.35) + 1, col(cx - 0.35):col(cx + 0.35) + 1]
+            out[row(0.35):row(-0.35) + 1, col(nx - 0.35):col(nx + 0.35) + 1] = patch
         out[row(0.35):row(-0.35) + 1, col(cx - 0.35):col(cx + 0.35) + 1] = 254
     # SHELF_02: erase the old outline, draw the wide one (outline occupied, inside unknown)
     half = PLATFORM_WIDTH / 2
@@ -80,12 +99,18 @@ def make_map(image, meta_text):
 def build():
     pgm_in = cv2.imread(str(MAP_IN), cv2.IMREAD_GRAYSCALE)
     meta = YAML_IN.read_text(encoding='utf-8')
-    pgm = make_map(pgm_in, meta)
-    yaml_text = ('# scripts/make_open_world.py made this map from warehouse.pgm: no columns, a '
-                 'wide SHELF_02.\n'
-                 + meta.replace('image: warehouse.pgm', 'image: warehouse_open.pgm'))
-    return {WORLD_OUT: make_world(WORLD_IN.read_text(encoding='utf-8')).encode(),
-            YAML_OUT: yaml_text.encode(), MAP_OUT: pgm}
+    files = {}
+    for name, columns_at in VARIANTS.items():
+        pgm = make_map(pgm_in, meta, columns_at)
+        what = 'no columns' if columns_at is None else f'the columns at x = +-{columns_at}'
+        yaml_text = (f'# scripts/make_open_world.py made this map from warehouse.pgm: {what}, a '
+                     'wide SHELF_02.\n'
+                     + meta.replace('image: warehouse.pgm', f'image: warehouse_{name}.pgm'))
+        files[SIM / 'worlds' / f'warehouse_{name}.sdf'] = make_world(
+            WORLD_IN.read_text(encoding='utf-8'), columns_at).encode()
+        files[NAV / 'maps' / f'warehouse_{name}.yaml'] = yaml_text.encode()
+        files[NAV / 'maps' / f'warehouse_{name}.pgm'] = pgm
+    return files
 
 
 def encode_pgm(image):

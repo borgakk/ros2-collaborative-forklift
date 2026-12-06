@@ -279,6 +279,20 @@ So the load with its 2.4 m width does not make the estimate worse than a single 
 (forklift_2, outside these phases). One run only: it shows the order of magnitude, not a
 distribution.
 
+Columns back (world:=columns). The normal hall has two columns at x = -1.5 and 1.5, right on the
+straight way from PICK_02 to SHELF_02. The clear gap between them is 2.7 m, the formation of the
+two forklifts and the load is about 2.5 m wide (`joint_footprint`: far side 1.87 m, near side
+0.65 m): 9 cm on each side, the same size as the localization error (up to 9 cm) and the
+tracking error of the follower (20 to 30 cm in the turns), so the formation cannot pass between
+them. The planner agreed: with the columns at +-1.5 both runs failed, "Formation plugin failed to
+plan ... no valid path found" (the Dubin planner has no reverse, so after the pickup it cannot
+shift 2.3 m sideways in the 2 m before the columns). Fix without a new motion model: the columns
+of `world:=columns` stand at x = +-2.5 (gap 4.7 m, 1.1 m on each side). Both runs in that world:
+2/2 delivered in 252 and 156 s, load within 2.1 cm / 0.8 deg, no person contact. It is made by
+`make_open_world.py` like the open world (the columns are moved in the world and in the map).
+Run: `python3 scripts/regress.py --mission carry --world columns --runs 5`. Not tried: columns
+at +-1.5 with a Reeds-Shepp planner (the formation would reverse out and go around).
+
 Open points: after a failed placement forklift_2 once went to FAULT (that happens only when the
 mission fails for good with a load on the forks; the joint retry now comes first, run 35); the
 cause of the missed QR check in run 37 is not known; the same big load has not been tried in the

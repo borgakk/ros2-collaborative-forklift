@@ -127,10 +127,14 @@ def generate_launch_description():
                               description='Start the fleet mission automatically'),
         DeclareLaunchArgument('mission', default_value='default',
                               description='default (3 boxes to the shelves) | racks (3 boxes to '
-                                          'the two-level racks, docs/racks.md) | a path'),
+                                          'the two-level racks, docs/racks.md) | carry (two '
+                                          'robots carry one long load, docs/two_robot_carry.md) '
+                                          '| a path'),
         DeclareLaunchArgument('world', default_value='default',
                               description='default (the warehouse with two columns) | open (no '
-                                          'columns, wide places for the big load)'),
+                                          'columns, wide places for the big load) | columns '
+                                          '(the same, the columns 5 m apart) | the name of '
+                                          'worlds/warehouse_<name>.sdf'),
         OpaqueFunction(function=mission_file),
         OpaqueFunction(function=gazebo),
         OpaqueFunction(function=robots),

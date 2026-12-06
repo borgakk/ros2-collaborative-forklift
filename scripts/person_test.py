@@ -118,7 +118,7 @@ def analyse(csv_path, log_path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('--mission', default='default', help='default | racks | racks_pick | ...')
-    parser.add_argument('--world', default='default', help='default | open')
+    parser.add_argument('--world', default='default', help='default | open | columns')
     parser.add_argument('--timeout', type=float, default=540.0, help='s of wall time')
     parser.add_argument('--out', default='', help='output directory')
     parser.add_argument('--walker-args', default='', help='more arguments of the person script')

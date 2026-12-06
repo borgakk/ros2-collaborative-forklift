@@ -6,6 +6,9 @@
 3. Run `colcon build --symlink-install --packages-up-to <pkg>`.
 4. Run `colcon test --packages-select <pkg> && colcon test-result --verbose`.
 5. If the behavior changes, update the related `docs/` page and the README.
+6. For a change of the mission, the maps or the fleet logic, run the regression check:
+   `python3 scripts/regress.py --mission carry --world open --runs 5` (see `docs/testing.md`).
+   To add places or enlarge the hall, follow `docs/adding_places_and_maps.md`.
 
 ## Rules
 * The autonomy packages must not use simulator internals (entity names, ground-truth topics,

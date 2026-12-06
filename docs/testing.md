@@ -25,6 +25,16 @@ not always write them to the XML.
 | 3 Simulation | sensors and TF, motion, perception, navigation, pickup/place, **full mission**, rear safety, **two-forklift fleet and conflicts** | `forklift_test/test/test_sim_*.py` | Gazebo + GPU |
 | 3 Regression | `scripts/regress.py`: one command runs a mission N times in Gazebo with a walking person and judges each run (delivered, load within 10 cm / 5 deg, no contact); `--hook` and `--cancel-nav` inject faults. See `two_robot_carry.md` and `adding_places_and_maps.md` | `scripts/`, `forklift_test/regression.py` (unit test `test_regression.py`) | Gazebo + GPU |
 
+## Unit tests on 2026-12-06
+
+Each package run alone with `python3 -m pytest` in its directory (unit, lint and guard tests, no
+simulator): `forklift_description` 94, `forklift_perception` 42, `forklift_simulation` 41,
+`forklift_task_manager` 119, `forklift_control` 97, `forklift_fleet` 107, `forklift_navigation`
+73, `forklift_localization` 1, and the quick tests of `forklift_test` (regression rules,
+experiments, guard) 26: all pass. The Gazebo tests (`test_sim_*`) were not run again in this
+version; the joint carry is checked with `scripts/regress.py` instead (see `two_robot_carry.md`).
+The results below are from the multi-forklift version of 2026-10-29.
+
 ## Latest results (2026-10-29, multi-forklift version, last code)
 
 One full run, `colcon test` on a clean build: **489 tests, 0 failures, 0 errors.**

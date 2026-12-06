@@ -25,7 +25,11 @@ from ament_index_python.packages import get_package_share_directory
 
 MISSION = os.path.join(get_package_share_directory('forklift_task_manager'), 'config',
                        'warehouse_mission_racks_pick.yaml')
-os.environ['FORKLIFT_MISSION_FILE'] = MISSION      # the fake robots read it when they are imported
+# The fake robots read the mission file when they are imported. The variable is set only for
+# the imports (below): it must not stay in the environment of the other test modules that
+# pytest collects after this one.
+_PREVIOUS_MISSION = os.environ.get('FORKLIFT_MISSION_FILE')
+os.environ['FORKLIFT_MISSION_FILE'] = MISSION
 
 from forklift_interfaces.action import RunMission  # noqa: E402
 from forklift_interfaces.msg import ConflictEvent, FleetStatus  # noqa: E402
@@ -42,6 +46,11 @@ import rclpy  # noqa: E402
 from rclpy.action import ActionClient  # noqa: E402
 from rclpy.executors import MultiThreadedExecutor  # noqa: E402
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy  # noqa: E402
+
+if _PREVIOUS_MISSION is None:
+    os.environ.pop('FORKLIFT_MISSION_FILE', None)
+else:
+    os.environ['FORKLIFT_MISSION_FILE'] = _PREVIOUS_MISSION
 
 HOME = {'forklift_1': (-6.0, 0.0), 'forklift_2': (5.0, 0.0)}
 

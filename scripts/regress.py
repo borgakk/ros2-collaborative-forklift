@@ -120,7 +120,7 @@ def one_run(args, index, out_dir, targets):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('--mission', default='default', help='default | carry | racks | ...')
-    parser.add_argument('--world', default='default', help='default | open')
+    parser.add_argument('--world', default='default', help='default | open | columns')
     parser.add_argument('--runs', type=int, default=3)
     parser.add_argument('--timeout', type=float, default=400.0, help='s of wall time for a run')
     parser.add_argument('--out', default='', help='output directory (default: a new one in '

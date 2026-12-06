@@ -17,6 +17,23 @@ In headless mode, Gazebo continues to render the camera and the GPU LiDAR
 (`--headless-rendering`, EGL). Thus you do not need a display. This is necessary for CI and
 for remote computers.
 
+### Worlds and missions of the fleet launch
+
+`multi_sim.launch.py` (two forklifts and the coordinator) takes two arguments that choose what
+happens in the hall:
+
+| Argument | Values |
+|---|---|
+| `mission:=` | `default` (3 boxes to the shelves), `racks` (3 boxes to the two-level racks), `carry` (two robots carry one long load), or the path of a mission file |
+| `world:=` | `default` (the warehouse with two columns), `open` (no columns, wide places), `columns` (the columns 5 m apart), or `<name>` for your own `worlds/warehouse_<name>.sdf` with `maps/warehouse_<name>.yaml` |
+
+```bash
+ros2 launch forklift_bringup multi_sim.launch.py world:=open mission:=carry start_mission:=true
+```
+
+The joint carry needs `world:=open` or `world:=columns` (the big load does not fit the 1.2 m
+platforms of the default world). To add a world of your own, see `adding_places_and_maps.md`.
+
 ## Nodes that `sim.launch.py` starts
 * `sim.launch.py` starts the world and one `robot.launch.py` instance in the root namespace.
 * `multi_sim.launch.py` starts the world, one instance for each robot, and the fleet

@@ -14,6 +14,19 @@ Pull Request as the work it describes.
 
 Do not move an item to ✅ until a team member has run it. A README claim is not a test.
 
+## Status in one view (2026-12-06)
+
+| Scenario | State | Where |
+|---|---|---|
+| A: individual transport | Done. Allocation by capability (mass, lift height) and time; two robot types; racks with two levels. | `multi_robot_coordination.md`, `racks.md` |
+| B: pallet handover | **Not done.** There is no transfer station. | |
+| C: cooperative oversized load | Done in simulation: both forklifts carry one 2.4 m, 75 kg load (`world:=open mission:=carry`), with retries; 5 of 6 regression runs pass. | `two_robot_carry.md` |
+| D: dynamic obstacles | Done for one walking test person (a block figure that the LiDAR senses): the robots stop, pull over and continue. Many people and running people are not tested. | `multi_robot_coordination.md` |
+| Tools for the next group | A how-to for new places and a bigger hall; a regression check with one command (`scripts/regress.py`). | `adding_places_and_maps.md`, `testing.md` |
+
+The phase lists in section 7 are the history of the plan. The boxes that stay open are listed
+again in section 7a.
+
 ---
 
 ## 1. Goal
@@ -142,7 +155,7 @@ code that depends on each other. Put them in `docs/` and `forklift_interfaces`.
 | 3 | Warehouse environment | Racks, stations, load placement, maps, generation tools |
 | 4 | Dynamic environment and testing | Actors, obstacle scenarios, metrics, data collection, plots |
 
-Names and the exact split can change. Less experienced members must get real programming tasks
+The team: Can Karaağaoğlu, Borga Kasapoğlu, İrem Katrağ and Emre Yüksel (ME 48B, Boğaziçi University). Names and the exact split can change. Less experienced members must get real programming tasks
 (see "Good first tasks" in section 7), not only documentation.
 
 ## 7. To-do list by phase
@@ -172,13 +185,13 @@ Names and the exact split can change. Less experienced members must get real pro
 - [ ] Validate each robot alone, then both together; keep the original diff-drive mission working
 
 ### Phase 3: Warehouse expansion (Member 3)
-- [ ] Racks with several shelf heights and correct collision geometry
+- [x] Racks with several shelf heights and correct collision geometry (`docs/racks.md`)
 - [ ] Loading zones, delivery zones, transfer stations
 - [ ] Pallets and loads with different weights and sizes (extend mission config with weight, size, required lift height)
 - [ ] Narrow and wide aisles, static obstacles
-- [ ] Generate repeated objects with a script instead of copying SDF by hand
-- [ ] New saved map; check that both robots navigate it
-- [ ] Check that loads can really be picked up and placed on each shelf height
+- [x] Generate repeated objects with a script instead of copying SDF by hand (`generate_load_models.py`, `make_open_world.py`)
+- [x] New saved maps (`warehouse_open`, `warehouse_columns`); both robots navigate them (`docs/adding_places_and_maps.md`)
+- [x] Check that loads can really be picked up and placed on each shelf height (racks mission)
 
 ### Phase 4: Task allocation (Member 1)
 - [ ] Capability model: speed, lift height, payload, drive type for each robot
@@ -190,18 +203,18 @@ Names and the exact split can change. Less experienced members must get real pro
 - [ ] Compare scheduling strategies
 
 ### Phase 5: Cooperative transport (Members 1 and 2)
-- [ ] Long box supported at two points; first prototype with simplified joints
-- [ ] Synchronized motion without a load
-- [ ] Straight-line transport with a connected load
-- [ ] Coordinated turning
-- [ ] Obstacle avoidance while carrying
+- [x] Long box supported at two points (one rigid model of two halves with a QR code each; no joints: the load stands on the forks)
+- [x] Synchronized motion without a load
+- [x] Straight-line transport with a connected load
+- [x] Coordinated turning
+- [x] Obstacle avoidance while carrying (planner with the footprint of the formation, walking person)
 - [ ] Later, optional: friction-based support
 
 ### Phase 6: Dynamic obstacles and evaluation (Member 4)
-- [ ] Check what Gazebo Actors do (collision, sensor visibility) before relying on them
-- [ ] Walking and running workers on aisle and crossing routes
-- [ ] Verify detection by LiDAR and the Nav2 reaction (slow, stop, replan)
-- [ ] Run repeated experiments; record travel time, success rate, positioning error
+- [x] Check what Gazebo Actors do: we use a block figure (one model) that the LiDAR senses, moved by `scripts/person_walker.py`
+- [x] A walking worker on aisle and crossing routes; [ ] running workers and several people
+- [x] Detection by LiDAR and the reaction (stop, pull over, continue) in the fleet layer
+- [x] Repeated experiments with CSV and plots (`scripts/run_experiments.py`, `scripts/regress.py`)
 - [ ] Plots and a results table for the report
 
 ### Phase 7: Optional
@@ -209,6 +222,21 @@ Names and the exact split can change. Less experienced members must get real pro
 - [ ] More advanced cooperative controller (MPC)
 - [ ] VDA 5050 layer (MQTT)
 - [ ] Extra warehouse scenarios
+
+### 7a. What stays open (2026-12-06)
+
+- [ ] Pallet handover with a transfer station (scenario B) and the allocation of a load that
+      needs two robots to the handover rather than to the carry.
+- [ ] Every team member repeats the baseline on their own machine; the new how-to
+      (`docs/adding_places_and_maps.md`) gets its first check by a member who did not write it.
+- [ ] A long regression run (15 to 20 runs) of `mission:=carry` and a comparison of values for
+      `human_close_memory`. The values tried so far come from 6 runs.
+- [ ] A narrow aisle where the planner `Formation` shows its benefit: the columns of the normal
+      hall (2.7 m apart) are too tight for the formation of 2.5 m, so `world:=columns` has them
+      5 m apart.
+- [ ] Running workers, several people, and a rate of false stops in a long run.
+- [ ] Real hardware: nothing in this repository runs on real robots.
+- [ ] Optional items of phase 7.
 
 ### Good first tasks (for less experienced members)
 - [x] Write a script that prints the mission result and timing from a run log (`scripts/summarize_experiments.py`)

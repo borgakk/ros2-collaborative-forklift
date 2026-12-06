@@ -79,11 +79,11 @@ def make_map(image, meta_text, columns_at=None):
 
     out = image.copy()
     for cx in (-OLD_COLUMN_X, OLD_COLUMN_X):                # the columns (0.3 m square)
+        patch = image[row(0.35):row(-0.35) + 1, col(cx - 0.35):col(cx + 0.35) + 1]
+        out[row(0.35):row(-0.35) + 1, col(cx - 0.35):col(cx + 0.35) + 1] = 254
         if columns_at is not None:                          # draw it again where it stands now
             nx = cx / OLD_COLUMN_X * columns_at
-            patch = image[row(0.35):row(-0.35) + 1, col(cx - 0.35):col(cx + 0.35) + 1]
             out[row(0.35):row(-0.35) + 1, col(nx - 0.35):col(nx + 0.35) + 1] = patch
-        out[row(0.35):row(-0.35) + 1, col(cx - 0.35):col(cx + 0.35) + 1] = 254
     # SHELF_02: erase the old outline, draw the wide one (outline occupied, inside unknown)
     half = PLATFORM_WIDTH / 2
     out[row(5.95):row(4.65) + 1, col(-1.5):col(1.5) + 1] = 254

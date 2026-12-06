@@ -290,8 +290,7 @@ shift 2.3 m sideways in the 2 m before the columns). Fix without a new motion mo
 of `world:=columns` stand at x = +-2.5 (gap 4.7 m, 1.1 m on each side). Both runs in that world:
 2/2 delivered in 252 and 156 s, load within 2.1 cm / 0.8 deg, no person contact. It is made by
 `make_open_world.py` like the open world (the columns are moved in the world and in the map).
-Run: `python3 scripts/regress.py --mission carry --world columns --runs 5`. Not tried: columns
-at +-1.5 with a Reeds-Shepp planner (the formation would reverse out and go around).
+Run: `python3 scripts/regress.py --mission carry --world columns --runs 5`.
 
 Open points: after a failed placement forklift_2 once went to FAULT (that happens only when the
 mission fails for good with a load on the forks; the joint retry now comes first, run 35); the

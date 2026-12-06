@@ -143,7 +143,7 @@ class LoadHandler(Node):
         self.rear_block_timeout = p('rear_block_timeout', 90.0)
         self.rear = None
         self.load_in_base = None       # the measured position of the load on the forks
-        self.injected = False          # the test hook has fired
+        self.injected = set()          # steps where the test hook has fired
         self.odom = None
         self.fork = None
         self.scan = None
@@ -246,14 +246,16 @@ class LoadHandler(Node):
         if why:
             raise HandlingFailure('PARTNER_FAILED', why)
 
-    def inject_failure(self, box_id):
+    def inject_failure(self, box_id, step='PICKUP'):
         """
-        Test hook: FORKLIFT_TEST_FAIL_FIRST_PICKUP=<box> makes the first pickup of that box fail.
+        Test hook: FORKLIFT_TEST_FAIL_FIRST_<step>=<box> makes the first try of that step fail.
 
-        It is used to test the joint retry (both forklifts try again). It is off by default.
+        `step` is PICKUP or PLACE. It is used to test the joint retry (both forklifts try
+        again). It is off by default.
         """
-        if os.environ.get('FORKLIFT_TEST_FAIL_FIRST_PICKUP') == box_id and not self.injected:
-            self.injected = True
+        wanted = os.environ.get(f'FORKLIFT_TEST_FAIL_FIRST_{step}')
+        if wanted == box_id and step not in self.injected:
+            self.injected.add(step)
             raise HandlingFailure('ALIGNMENT_FAILED', 'injected failure (test hook)')
 
     # ------------------------------------------------------------------ building blocks
@@ -477,6 +479,7 @@ class LoadHandler(Node):
                     unreadable = True
                 det = self.front_detection(msg, box.box_id)
                 if det is not None:
+                    self.seen[f'chosen:{det.box_id or "invalid"}'] += 1
                     if not det.valid:
                         other = f'invalid code {det.payload!r} ({det.rejection_reason})'
                     elif det.box_id != box.box_id:
@@ -750,7 +753,7 @@ class LoadHandler(Node):
             self.publish_feedback(goal_handle, 'check_stationary')
             await self.require_stationary(goal_handle)
             await self.joint_gate(goal_handle, box.box_id, 'staged')
-            self.inject_failure(box.box_id)
+            self.inject_failure(box.box_id, 'PICKUP')
             self.publish_feedback(goal_handle, 'forks_to_insertion_height')
             await self.set_fork(hp.insert, goal_handle)
 
@@ -914,6 +917,7 @@ class LoadHandler(Node):
                                          self.mission.destination_staging(dest.dest_id))
             await self.require_stationary(goal_handle)
             await self.joint_gate(goal_handle, box.box_id, 'staged')
+            self.inject_failure(box.box_id, 'PLACE')
             self.publish_feedback(goal_handle, 'forks_to_placement_height')
             await self.set_fork(h.place_raised, goal_handle)
 
@@ -1060,7 +1064,15 @@ class LoadHandler(Node):
 
     async def identify_at_destination(self, box, goal_handle):
         try:
-            return await self.identify(box, goal_handle)
+            try:
+                return await self.identify(box, goal_handle)
+            except HandlingFailure as first:
+                if first.code != 'BOX_NOT_VISIBLE':
+                    raise
+                # The box is down, the robot is still: one more window before the mission
+                # fails (a person or the light can hide a QR code for some seconds).
+                self.get_logger().warn(f'verification: {first}; trying once more')
+                return await self.identify(box, goal_handle)
         except HandlingFailure as f:
             raise HandlingFailure('PLACEMENT_NOT_VERIFIED',
                                   f'box not confirmed at the destination by the camera: {f}')

@@ -176,6 +176,20 @@ Runs with a real walker, 2026-12-06: 25: 216 s, load at (0.049, 5.271), -90.5 de
 is (0, 5.3, -90 deg)). Run 27 failed (the heading correction above, and the simulator froze for
 about 6 minutes).
 
+Joint retry of the placement: `FORKLIFT_TEST_FAIL_FIRST_PLACE=BOX_M1` makes the first placement
+of BOX_M1 fail (same hook, step PLACE). Run 35: forklift_1 failed, forklift_2 stopped with
+PARTNER_FAILED, both retried, delivered 2/2 in 203 s, load at (0.015, 5.323), -91.2 deg, no FAULT.
+(A forklift goes to FAULT only if the mission fails for good while it still holds a load; that is
+meant, the retries come first.)
+
+Runs 36 to 40 without the test hook: 36, 38, 39, 40 delivered 2/2 (196 to 230 s, load within
+5 cm / 2.2 deg of (0, 5.3, -90 deg)). Run 37 delivered 1/2: after a good placement (load 3 cm
+from the target) forklift_1's camera did not get 5 detections of its QR code in 8 s
+(`PLACEMENT_NOT_VERIFIED`, `BOX_NOT_VISIBLE`), so its mission failed. The cause was not found
+(the log only had the counters of detections). Now the verification tries a second 8 s window
+before it fails, and the counters also show which box id was chosen (`chosen:<id>`), so the next
+case can be told apart. Runs 39 and 40 passed without needing the second window.
+
 Open points: after a failed placement forklift_2 once went to FAULT (not seen since the
 failures stopped); the follower's tracking error in a long stop of the leader was not measured;
 the same big load has not been tried in the old world (it does not fit the 1.2 m platforms).

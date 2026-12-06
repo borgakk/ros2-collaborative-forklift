@@ -261,6 +261,24 @@ slow in run 46). Regression runs: reg4 (before) 3 of 6 pass; reg5 (with this and
 fix) 5 of 6 pass (149 to 236 s, load error at most 3.6 cm / 1.7 deg); the failing run had a
 person at 0.21 m from an outline for 2.6 s, no run had the long contact or an identity failure.
 
+Localization during the carry. `scripts/loc_error.py` records the distance of the estimated pose
+(TF map -> base_footprint: EKF + AMCL) to the ground truth at 5 Hz (evaluation only). One run of
+the carry mission (209 s, 2/2 delivered), by phase:
+
+| Phase | Robot | Position error median / 95% / max | Heading median / 95% / max |
+|---|---|---|---|
+| to the pickup | forklift_1 | 1.7 / 5.9 / 11.3 cm | 0.44 / 1.2 / 1.9 deg |
+| to the pickup | forklift_2 | 0.8 / 8.2 / 11.3 cm | 0.26 / 0.6 / 1.1 deg |
+| joint carry | forklift_1 | 3.8 / 5.3 / 8.8 cm | 0.48 / 0.8 / 1.3 deg |
+| joint carry | forklift_2 | 2.7 / 5.8 / 6.4 cm | 0.19 / 0.7 / 1.2 deg |
+| placement and end | forklift_1 | 2.8 / 8.5 / 11.2 cm | 0.44 / 1.1 / 1.6 deg |
+| placement and end | forklift_2 | 3.0 / 9.0 / 11.2 cm | 0.44 / 1.4 / 4.0 deg |
+
+So the load with its 2.4 m width does not make the estimate worse than a single robot's (median
+3 to 4 cm, as in the single-robot runs). Over the whole run the largest error was 29 cm / 7 deg
+(forklift_2, outside these phases). One run only: it shows the order of magnitude, not a
+distribution.
+
 Open points: after a failed placement forklift_2 once went to FAULT (that happens only when the
 mission fails for good with a load on the forks; the joint retry now comes first, run 35); the
 cause of the missed QR check in run 37 is not known; the same big load has not been tried in the

@@ -152,7 +152,7 @@ class Coordinator(Node):
             ('humans', True), ('human_radius', 2.5), ('human_clear_time', 1.5),
             ('human_horizon', 6.0), ('human_way_clear', 1.6), ('human_corridor', 2.2),
             ('human_reach', 2.2), ('human_cooldown', 1.0), ('human_home_clear', 2.6),
-            ('human_trail', 20.0), ('human_stand_memory', 15.0),
+            ('human_trail', 20.0), ('human_stand_memory', 15.0), ('human_close_memory', 3.0),
             ('human_backup', 1.0), ('human_backup_speed', 0.4), ('human_swing', 1.8),
             ('pullover_turn_cost', 0.0),
             ('joint_leader', ''),
@@ -275,7 +275,13 @@ class Coordinator(Node):
         r = self.robots.get(rid)
         if r is not None and r.pose is not None and r.status is not None:
             # a robot that looks at the place of a remembered person and sees nobody there
-            self.tracker.see((r.pose[0], r.pose[1], r.status.yaw), found)
+            # (not through another robot: it hides the person)
+            blockers = [(o.pose[0] + d * math.cos(o.status.yaw),
+                         o.pose[1] + d * math.sin(o.status.yaw), 0.6)
+                        for o in self.robots.values()
+                        if o is not r and o.pose is not None and o.status is not None
+                        for d in (-0.6, 0.0, 0.6, 1.2)]
+            self.tracker.see((r.pose[0], r.pose[1], r.status.yaw), found, blockers)
 
     def _on_status(self, msg):
         r = self.robots.get(msg.robot_id)
@@ -814,11 +820,19 @@ class Coordinator(Node):
             # A robot without a mission (it goes home or pulls over) also keeps away from a
             # person who stood still and went out of its view (it reverses and turns); a robot
             # on a mission waits only for the people that it sees (the memory made it slow).
-            people = seen if r.status.mission_running else known
-            tracks = [(p, v) for p, v in self.tracker.tracks(now, not r.status.mission_running)
-                      if p in people]
-            cid = f'HUMAN:{r.id}'
             path = [(p.x, p.y) for p in r.status.path_ahead]
+            if r.status.mission_running:
+                # ... but a person who stands within `human_close_memory` m of the robot or its
+                # path stays known: close to the robot the person is out of the view of the
+                # sensors (the run reg4/1 drove into a person who stood still next to the load).
+                close = self.cfg['human_close_memory']
+                people = seen + [h for h in known if h not in seen and min(
+                    [math.dist(h, r.pose)] + [math.dist(h, (p.x, p.y))
+                                              for p in r.status.path_ahead]) < close]
+            else:
+                people = known
+            tracks = [(p, v) for p, v in self.tracker.tracks(now, True) if p in people]
+            cid = f'HUMAN:{r.id}'
             radius = self.cfg['human_radius']
             velocity = dict(tracks)
             cy, sy = math.cos(r.status.yaw), math.sin(r.status.yaw)

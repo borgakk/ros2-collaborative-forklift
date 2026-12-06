@@ -23,6 +23,7 @@ not always write them to the XML.
 | 1 Guard | `test_no_simulator_shortcuts`: the autonomy code must not use simulator ground truth, entity names, teleport or attach | `forklift_test` | none |
 | 2 Integration | mock ros2_control (drive, lift, e-stop), EKF with lagged odometry, QR node on synthetic images, **mission manager node** without servers | `forklift_test`, packages | only ROS |
 | 3 Simulation | sensors and TF, motion, perception, navigation, pickup/place, **full mission**, rear safety, **two-forklift fleet and conflicts** | `forklift_test/test/test_sim_*.py` | Gazebo + GPU |
+| 3 Regression | `scripts/regress.py`: one command runs a mission N times in Gazebo with a walking person and judges each run (delivered, load within 10 cm / 5 deg, no contact); `--hook` and `--cancel-nav` inject faults. See `two_robot_carry.md` and `adding_places_and_maps.md` | `scripts/`, `forklift_test/regression.py` (unit test `test_regression.py`) | Gazebo + GPU |
 
 ## Latest results (2026-10-29, multi-forklift version, last code)
 

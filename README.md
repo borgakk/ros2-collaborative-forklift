@@ -188,6 +188,8 @@ shows skipped tier-3 tests as NOT EXECUTED, not as passed. For more data, refer 
 ## Documentation
 
 * [docs/multi_robot_coordination.md](docs/multi_robot_coordination.md): fleet coordinator, allocation, protocol, conflicts, rear LiDAR, results
+* [docs/two_robot_carry.md](docs/two_robot_carry.md): two forklifts carry one long load (`world:=open mission:=carry`), retries, results
+* [docs/adding_places_and_maps.md](docs/adding_places_and_maps.md): how to add pickups, destinations, boxes and a bigger hall (step by step), and the regression check `scripts/regress.py`
 * [docs/racks.md](docs/racks.md): two-level racks, the carriage camera, pickups from a rack, results
 * [docs/experiments.md](docs/experiments.md): many runs in Gazebo, CSV files, statistics and plots
 * [docs/architecture.md](docs/architecture.md): layers, packages, topic contract

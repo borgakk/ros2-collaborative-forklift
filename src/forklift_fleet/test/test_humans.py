@@ -213,3 +213,14 @@ def test_positions_can_leave_out_the_remembered_people():
     assert t.positions(last + 3.0) == [(2.0, 2.0)]
     assert t.positions(last + 3.0, remembered=False) == []
     assert t.tracks(last + 3.0, remembered=False) == []
+
+
+def test_a_robot_behind_another_robot_cannot_say_that_nobody_is_there():
+    t = HumanTracker(stand_memory=15.0)
+    last = stood(t, (2.0, 2.0))
+    t.update(last + 3.0, [])
+    blocker = [(4.0, 2.0, 0.6)]                    # another robot between the viewer and the place
+    t.see((6.0, 2.0, math.pi), [], blocker)
+    assert len(t.positions(last + 3.0)) == 1
+    t.see((6.0, 2.0, math.pi), [], [(4.0, 3.5, 0.6)])      # a robot beside the line: no cover
+    assert t.positions(last + 3.0) == []

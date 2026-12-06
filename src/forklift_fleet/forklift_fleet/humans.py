@@ -145,12 +145,14 @@ class HumanTracker:
         """Return the points where people walked in the last `memory` s (a patrol comes back)."""
         return [p for t, p in self.history if now - t <= memory]
 
-    def see(self, pose, detections, fov=math.radians(50.0), near=1.0, far=4.5):
+    def see(self, pose, detections, blockers=(), fov=math.radians(50.0), near=1.0, far=4.5):
         """
         Forget the remembered people that a robot at `pose` (x, y, yaw) looks at and does not see.
 
         `detections` are the people that this robot sees now (an empty list is a scan without
-        any). The place must be in front of the robot, `near` to `far` m away.
+        any). The place must be in front of the robot, `near` to `far` m away, and the line of
+        sight must be free of `blockers` (circles (x, y, r), for example the other robots: a
+        robot that stands between does not see the person, so it cannot say that nobody is there).
         """
         x, y, yaw = pose
         keep = []
@@ -159,7 +161,9 @@ class HumanTracker:
             bearing = math.atan2(p[1] - y, p[0] - x) - yaw
             bearing = math.atan2(math.sin(bearing), math.cos(bearing))
             looked_at = near <= d <= far and abs(bearing) <= fov
-            if not looked_at or any(math.dist(p, q) <= self.merge + 0.4 for q in detections):
+            hidden = any(_segment_distance((x, y), p, (bx, by)) < br for bx, by, br in blockers)
+            if not looked_at or hidden or any(
+                    math.dist(p, q) <= self.merge + 0.4 for q in detections):
                 keep.append((t, p))
         self.remembered = keep
 
@@ -174,6 +178,16 @@ class HumanTracker:
         if remembered:
             out += [(p, (0.0, 0.0)) for t, p in self.remembered if now - t <= self.stand_memory]
         return out
+
+
+def _segment_distance(a, b, point):
+    """Return the distance (m) of `point` to the segment from a to b."""
+    ax, ay = a
+    dx, dy = b[0] - ax, b[1] - ay
+    length2 = dx * dx + dy * dy
+    u = 0.0 if length2 == 0.0 else max(0.0, min(1.0, (
+        (point[0] - ax) * dx + (point[1] - ay) * dy) / length2))
+    return math.hypot(point[0] - (ax + u * dx), point[1] - (ay + u * dy))
 
 
 def predicted_way(position, velocity, horizon=6.0, min_speed=0.25, spacing=0.5):

@@ -195,7 +195,13 @@ global_costmap:
       # collision spheres, 0.61 m) plus 5 cm. Paths keep a lateral distance of 0.66 m or more
       # from obstacles. For the long axis, the local controller does collision checks with the
       # full footprint, and the staging poses have clearance for the turning circle.
-      robot_radius: 0.66
+      # It is written as a 16-sided polygon (inscribed radius 0.66 m), not as `robot_radius`,
+      # because the planner "Formation" (SmacPlannerHybrid) checks the polygon of the costmap at
+      # each heading, and only a costmap that starts with a `footprint` does that. SmacPlanner2D
+      # sees the same circle as before. While two forklifts carry one load, the footprint
+      # manager publishes the polygon of the whole formation to `global_costmap/footprint`
+      # (and the circle again after the release).
+      footprint: "[[0.673, 0.0], [0.622, 0.258], [0.476, 0.476], [0.258, 0.622], [0.0, 0.673], [-0.258, 0.622], [-0.476, 0.476], [-0.622, 0.258], [-0.673, 0.0], [-0.622, -0.258], [-0.476, -0.476], [-0.258, -0.622], [0.0, -0.673], [0.258, -0.622], [0.476, -0.476], [0.622, -0.258]]"
       plugins: ["static_layer", "obstacle_layer", "inflation_layer"]
       static_layer:
         plugin: "nav2_costmap_2d::StaticLayer"
@@ -232,7 +238,7 @@ planner_server:
   ros__parameters:
     use_sim_time: true
     expected_planner_frequency: 2.0
-    planner_plugins: ["GridBased"]
+    planner_plugins: ["GridBased", "Formation"]
     GridBased:
       plugin: "nav2_smac_planner::SmacPlanner2D"
       tolerance: 0.15
@@ -248,6 +254,45 @@ planner_server:
         w_smooth: 0.3
         w_data: 0.2
         tolerance: 1.0e-10
+    # Used while two forklifts carry one load (the mission manager of the leader selects it
+    # with the topic `planner_selector`, the default BT has the PlannerSelector). It checks the
+    # polygon of the whole formation at each heading (the global costmap has that polygon
+    # then), so a path never needs a gap that the formation does not fit through.
+    # DUBIN: forward only (a loaded forklift does not back up), radius 1.2 m.
+    Formation:
+      plugin: "nav2_smac_planner::SmacPlannerHybrid"
+      tolerance: 0.25
+      downsample_costmap: false
+      allow_unknown: true
+      max_iterations: 1000000
+      max_on_approach_iterations: 1000
+      max_planning_time: 4.0
+      motion_model_for_search: "DUBIN"
+      angle_quantization_bins: 72
+      analytic_expansion_ratio: 3.5
+      analytic_expansion_max_length: 3.0
+      analytic_expansion_max_cost: 200.0
+      analytic_expansion_max_cost_override: false
+      minimum_turning_radius: 1.2
+      reverse_penalty: 2.0
+      change_penalty: 0.0
+      non_straight_penalty: 1.2
+      cost_penalty: 2.0
+      retrospective_penalty: 0.025
+      lookup_table_size: 20.0
+      cache_obstacle_heuristic: false
+      debug_visualizations: false
+      use_quadratic_cost_penalty: false
+      downsample_obstacle_heuristic: true
+      allow_primitive_interpolation: false
+      smooth_path: true
+      smoother:
+        max_iterations: 1000
+        w_smooth: 0.3
+        w_data: 0.2
+        tolerance: 1.0e-10
+        do_refinement: true
+        refinement_num: 2
 
 behavior_server:
   ros__parameters:

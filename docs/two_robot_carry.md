@@ -230,6 +230,37 @@ Runs 52 to 55 with this: 2/2 in 201 to 243 s, the person never nearer than 0.35 
 outline, load within 5 cm / 2 deg. Four runs do not prove that the case is gone (it was seen in
 2 of about 16 runs before).
 
+Footprint-aware global planner. During the carry the two robots are one body (about 2.4 m by
+1.5 m, circumscribed radius 2.36 m). The mission manager of the leader switches the global planner
+of Nav2 at run time (topic `planner_selector`) to `Formation` (SmacPlannerHybrid, Dubin, minimum
+turning radius 1.2 m) and the inflation radius to 2.5 m (`carry_planner`, `carry_inflation`), and
+back to `GridBased` after the carry (`normal_*`). The global costmap uses a `footprint` polygon
+(not `robot_radius`), which the footprint manager updates (`global_costmap/footprint`), so the plan
+checks the real outline. With a smaller inflation radius than the circumscribed radius the planner
+logs an error at each plan, hence 2.5 m. Result: 5 of 5 missions delivered in the runs reg2 and
+reg3. A layout with a narrow gap, where it should matter, was not tried.
+
+Regression check. `scripts/regress.py` runs a mission many times (fleet mission, a walking person,
+ground-truth recorder of the loads) and judges each run: MISSION_COMPLETE with all boxes delivered,
+each load within 10 cm / 5 deg of its target, the person never within 0.25 m of a forklift outline
+(rules in `forklift_test/regression.py`, test `test_regression.py`). Options `--hook STEP=BOX` and
+`--cancel-nav` inject the faults of this document. How to use it for a new map:
+`docs/adding_places_and_maps.md`.
+
+Partner QR. In run 2 of the regression reg4 the pickup check of forklift_2 saw the QR code of
+BOX_M1 (the other half of the load, 2.4 m away), reported IDENTITY_MISMATCH, which is not
+retryable, and the mission failed. A QR code of a part of the same joint load now counts as "not
+visible" (retryable, the message names the other half).
+
+Person next to the load (reg4 run 1). A person who stood still next to the formation was lost
+from the view of the sensors when the robots came near. The track ended after 1.5 s, the guard
+said "the person went away", the carry continued and the person was in contact for 80 s. Now a
+robot on a mission also keeps a remembered person who stands within `human_close_memory` (3 m) of
+the robot or its path (fleet.yaml; a far remembered person does not count, which kept the carry
+slow in run 46). Regression runs: reg4 (before) 3 of 6 pass; reg5 (with this and the partner QR
+fix) 5 of 6 pass (149 to 236 s, load error at most 3.6 cm / 1.7 deg); the failing run had a
+person at 0.21 m from an outline for 2.6 s, no run had the long contact or an identity failure.
+
 Open points: after a failed placement forklift_2 once went to FAULT (that happens only when the
 mission fails for good with a load on the forks; the joint retry now comes first, run 35); the
 cause of the missed QR check in run 37 is not known; the same big load has not been tried in the

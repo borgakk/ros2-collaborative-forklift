@@ -16,7 +16,7 @@ load and the partner beside it): the task manager publishes the side of the part
 
 import signal
 
-from forklift_navigation.footprint import active_footprint, load_footprints
+from forklift_navigation.footprint import active_footprint, circle_footprint, load_footprints
 from geometry_msgs.msg import Point32, Polygon
 import rclpy
 from rclpy.executors import ExternalShutdownException
@@ -39,6 +39,12 @@ class FootprintManager(Node):
         self.loaded = False
         self.joint_side = 0
         self.pub = self.create_publisher(Polygon, topic, 10)
+        # The global costmap: the polygon of the formation while two forklifts carry one load
+        # (the planner "Formation" checks it), else the circle that its planner always had.
+        self.global_pub = self.create_publisher(
+            Polygon, self.declare_parameter('global_footprint_topic',
+                                            'global_costmap/footprint').value, 10)
+        self.global_radius = self.declare_parameter('global_radius', 0.66).value
         latched = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
                              durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.state_pub = self.create_publisher(Bool, 'navigation/load_state', latched)
@@ -51,6 +57,9 @@ class FootprintManager(Node):
     def _publish(self):
         poly = active_footprint(self.footprints, self.loaded, self.joint_side)
         self.pub.publish(Polygon(points=[Point32(x=float(x), y=float(y)) for x, y in poly]))
+        wide = poly if self.joint_side else circle_footprint(self.global_radius)
+        self.global_pub.publish(Polygon(points=[Point32(x=float(x), y=float(y))
+                                                for x, y in wide]))
         self.state_pub.publish(Bool(data=self.loaded))
 
     def _on_joint_side(self, msg):

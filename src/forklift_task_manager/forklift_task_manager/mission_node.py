@@ -150,18 +150,28 @@ class MissionManager(Node):
         # The speed of Nav2 (FollowPath.desired_linear_vel) while the leader carries the load: the
         # follower must keep up (at 0.8 m/s it fell 0.8 m behind and pulled its forks out).
         self.carry_speed = p('carry_speed', 0.3)
-        # The global planner (SmacPlanner2D) takes the robot as a point with a clearance. With a
-        # wide load and a partner beside it the leader plans with more clearance from walls and
-        # obstacles; the local controller checks the full formation footprint along the path.
-        self.carry_clearance = p('carry_clearance', 1.3)        # m (normal: 0.66)
+        # The global planner of a normal drive (SmacPlanner2D) takes the robot as a circle. With a
+        # wide load and a partner beside it the leader uses the planner `carry_planner`
+        # (SmacPlannerHybrid: it checks the polygon of the whole formation at each heading, the
+        # global costmap has that polygon then). An empty name keeps the planner of the
+        # normal drive. The BT of Nav2 takes the planner from the topic `planner_selector`.
+        self.carry_planner = p('carry_planner', 'Formation')
+        self.normal_planner = p('normal_planner', 'GridBased')
+        # SmacPlannerHybrid wants the inflation radius of the global costmap to be at least the
+        # circumscribed radius of the footprint (2.4 m for the formation), else it logs an error
+        # at each plan and checks the footprint more slowly.
+        self.carry_inflation = p('carry_inflation', 2.5)        # m
+        self.normal_inflation = p('normal_inflation', 1.2)      # m (nav2_params.yaml)
         self.retry_wait = p('retry_wait', 20.0)                 # s: time for a failed leader
-        self.normal_clearance = p('normal_clearance', 0.66)
         self.clear_distance = p('joint_clear_distance', 1.2)    # m: the follower moves away
         self.clear_speed = p('joint_clear_speed', 0.25)         # m/s
         self.normal_speed = p('normal_speed', 0.8)
         self.nav_params = self.create_client(SetParameters, 'controller_server/set_parameters')
         self.planner_params = self.create_client(SetParameters,
                                                  'global_costmap/global_costmap/set_parameters')
+        self.planner_pub = self.create_publisher(String, 'planner_selector', QoSProfile(
+            depth=1, reliability=ReliabilityPolicy.RELIABLE,
+            durability=DurabilityPolicy.TRANSIENT_LOCAL))
         self.cmd_pub = self.create_publisher(TwistStamped, 'cmd_vel/approach', 10)
         self.joint_pub = self.create_publisher(Odometry, '/fleet/joint_pose', 10)
         self.error_pub = self.create_publisher(Float32, '/fleet/joint_error', 10)
@@ -590,22 +600,21 @@ class MissionManager(Node):
             parameters=[Parameter(name='FollowPath.desired_linear_vel', value=value)])
         await self.nav_params.call_async(request)
 
-    async def set_planner_clearance(self, radius):
-        """Set the clearance (m) that the global planner keeps from obstacles."""
-        if not self.planner_params.wait_for_service(timeout_sec=1.0):
-            self.get_logger().warn('global_costmap set_parameters not available: clearance kept')
+    async def select_planner(self, name, inflation):
+        """Tell the BT of Nav2 which global planner to use, and set the inflation radius (m)."""
+        if not name:
             return
-        request = SetParameters.Request(parameters=[
-            Parameter(name='robot_radius', value=ParameterValue(
-                type=ParameterType.PARAMETER_DOUBLE, double_value=float(radius))),
-            Parameter(name='inflation_layer.inflation_radius', value=ParameterValue(
-                type=ParameterType.PARAMETER_DOUBLE, double_value=float(radius) + 0.55))])
+        self.planner_pub.publish(String(data=name))
+        self.get_logger().info(f'global planner: {name}')
+        if not self.planner_params.wait_for_service(timeout_sec=1.0):
+            self.get_logger().warn('global_costmap set_parameters not available: inflation kept')
+            return
+        request = SetParameters.Request(parameters=[Parameter(
+            name='inflation_layer.inflation_radius', value=ParameterValue(
+                type=ParameterType.PARAMETER_DOUBLE, double_value=float(inflation)))])
         result = await self.planner_params.call_async(request)
-        bad = [r.reason for r in result.results if not r.successful]
-        if bad:
-            self.get_logger().warn(f'planner clearance {radius:.2f} m: refused ({bad})')
-        else:
-            self.get_logger().info(f'planner clearance: {radius:.2f} m')
+        if not all(r.successful for r in result.results):
+            self.get_logger().warn(f'inflation radius {inflation:.2f} m: refused')
 
     async def lead_carry(self, box, staging, state, goal_handle):
         """Leader: turn the load about its centre, then drive it to the destination."""
@@ -620,14 +629,14 @@ class MissionManager(Node):
         if out is not None:
             return out
         await self.set_nav_speed(self.carry_speed)
-        await self.set_planner_clearance(self.carry_clearance)
+        await self.select_planner(self.carry_planner, self.carry_inflation)
         try:
             out = await self.navigate(staging, state, goal_handle,
                                       hold_when=lambda: self.follower_error() > 0.40,
                                       resume_when=lambda: self.follower_error() < 0.15)
         finally:
             await self.set_nav_speed(self.normal_speed)
-            await self.set_planner_clearance(self.normal_clearance)
+            await self.select_planner(self.normal_planner, self.normal_inflation)
         if out.ok:
             # Nav2 ends within its yaw tolerance (up to 8 degrees): the two robots would have to
             # correct that one by one at the platform, which twists the rigid load on the forks.
@@ -777,7 +786,9 @@ class MissionManager(Node):
         """Read the QR code of the box. The decoded destination becomes the task."""
         box = self.fsm.current_box
         t0 = self.now()
-        seen_other, unreadable = '', ''
+        seen_other, seen_half, unreadable = '', '', ''
+        joint = self.mission.joint_of(box)
+        partners = [b for b in joint.parts if b != box] if joint is not None else []
         while self.now() - t0 < self.detect_window:
             if self.interrupted(state, goal_handle):
                 return Outcome(False, 'INTERRUPTED')
@@ -789,6 +800,8 @@ class MissionManager(Node):
                     self.get_logger().info(f'QR {det.payload!r}: task {box} -> '
                                            f'{det.destination_id}')
                     return Outcome(True, destination_id=det.destination_id, box_id=box)
+                elif det.box_id in partners:
+                    seen_half = det.box_id          # the other half of the same load
                 else:
                     seen_other = det.box_id
             await self.tick()
@@ -797,7 +810,9 @@ class MissionManager(Node):
                            f'expected {box} at its pickup, QR reads {seen_other}')
         if unreadable:
             return Outcome(False, 'QR_UNREADABLE', unreadable)
-        return Outcome(False, 'BOX_NOT_VISIBLE', f'no QR code for {box} at its pickup')
+        return Outcome(False, 'BOX_NOT_VISIBLE', f'no QR code for {box} at its pickup'
+                       + (f' (only the code of the other half, {seen_half})' if seen_half
+                          else ''))
 
     async def do_pickup(self, state, goal_handle):
         goal = PickupLoad.Goal(box_id=self.fsm.current_box)

@@ -1,5 +1,7 @@
 """Footprint polygons: load, point containment and distances (no ROS)."""
 
+import math
+
 import numpy as np
 import yaml
 
@@ -54,6 +56,18 @@ def joint_footprint(own, side, spacing=1.2, load_width=2.4, partner_half=0.62,
         poly[:, 1] = -poly[:, 1]
         poly = poly[::-1]
     return poly
+
+
+def circle_footprint(radius, sides=16):
+    """
+    Return a regular polygon (N, 2) whose inscribed circle has `radius` (m).
+
+    It is the footprint of a planner that models the robot as a circle (nav2_params.yaml writes
+    the same polygon as the `footprint` of the global costmap).
+    """
+    r = radius / math.cos(math.pi / sides)
+    angles = 2.0 * math.pi * np.arange(sides) / sides
+    return np.column_stack([r * np.cos(angles), r * np.sin(angles)])
 
 
 def active_footprint(footprints, loaded, joint_side=0):

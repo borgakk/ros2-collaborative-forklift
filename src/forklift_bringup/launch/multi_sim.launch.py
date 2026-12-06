@@ -15,6 +15,7 @@ This bringup starts:
 """
 
 import os
+import re
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
@@ -51,16 +52,26 @@ def mission_file(context):
 
 
 def world_files(context):
-    """Return (world sdf, map yaml) of world:=default | open (docs/two_robot_carry.md)."""
+    """
+    Return (world sdf, map yaml) of world:=<name> (docs/adding_places_and_maps.md).
+
+    `default` is worlds/warehouse.sdf with maps/warehouse.yaml; any other name is
+    worlds/warehouse_<name>.sdf with maps/warehouse_<name>.yaml (`open` is the two-robot carry).
+    """
     name = LaunchConfiguration('world').perform(context)
     # The include of gazebo.launch.py replaces `world` by the path of the sdf in this context.
-    name = {'warehouse.sdf': 'default', 'warehouse_open.sdf': 'open'}.get(
-        os.path.basename(name), name)
-    suffix = {'default': '', 'open': '_open'}.get(name)
-    if suffix is None:
-        raise RuntimeError(f'world:={name}: use default or open')
-    return (share('forklift_simulation', 'worlds', f'warehouse{suffix}.sdf'),
-            share('forklift_navigation', 'maps', f'warehouse{suffix}.yaml'))
+    found = re.fullmatch(r'warehouse(?:_(\w+))?\.sdf', os.path.basename(name))
+    if found:
+        name = found.group(1) or 'default'
+    suffix = '' if name == 'default' else f'_{name}'
+    files = (share('forklift_simulation', 'worlds', f'warehouse{suffix}.sdf'),
+             share('forklift_navigation', 'maps', f'warehouse{suffix}.yaml'))
+    for path in files:
+        if not os.path.isfile(path):
+            raise RuntimeError(f'world:={name}: {path} does not exist (a world needs '
+                               f'warehouse{suffix}.sdf and warehouse{suffix}.yaml, built with '
+                               'colcon build)')
+    return files
 
 
 def gazebo(context):

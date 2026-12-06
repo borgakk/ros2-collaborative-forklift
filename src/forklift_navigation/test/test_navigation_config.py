@@ -12,8 +12,9 @@ import pathlib
 
 import cv2
 from forklift_description.urdf_kinematics import generate_urdf, Model
-from forklift_navigation.footprint import (circumscribed_radius, contains, edge_distance,
-                                           load_footprints, parse_nav2_string, self_hit_mask)
+from forklift_navigation.footprint import (circle_footprint, circumscribed_radius, contains,
+                                           edge_distance, load_footprints, parse_nav2_string,
+                                           self_hit_mask)
 from forklift_task_manager.mission_config import load_mission
 import numpy as np
 import pytest
@@ -72,9 +73,31 @@ def test_local_costmap_starts_with_unloaded_footprint():
                                FOOTPRINTS['unloaded'])
 
 
-def test_global_planner_radius_covers_chassis_half_width():
+def test_global_planner_circle_covers_chassis_half_width():
+    # the global costmap starts with the 16-sided polygon of a circle (inscribed radius 0.66 m)
     half_width = max(abs(FOOTPRINTS['unloaded'][:, 1]))
-    assert costmap('global_costmap')['robot_radius'] >= half_width + 0.05
+    poly = parse_nav2_string(costmap('global_costmap')['footprint'])
+    assert 'robot_radius' not in costmap('global_costmap')     # a radius would hide the polygon
+    np.testing.assert_allclose(poly, circle_footprint(0.66), atol=1e-3)
+    assert 0.66 >= half_width + 0.05
+
+
+def test_the_formation_planner_is_configured_and_forward_only():
+    planner = ros('planner_server')
+    assert planner['planner_plugins'] == ['GridBased', 'Formation']
+    formation = planner['Formation']
+    assert formation['plugin'] == 'nav2_smac_planner::SmacPlannerHybrid'
+    assert formation['motion_model_for_search'] == 'DUBIN'   # a loaded forklift does not back up
+    assert formation['minimum_turning_radius'] >= 1.0
+    assert planner['GridBased']['plugin'] == 'nav2_smac_planner::SmacPlanner2D'
+
+
+def test_circle_footprint_has_the_inscribed_radius():
+    poly = circle_footprint(0.66)
+    assert len(poly) == 16
+    # distance from the centre to the middle of each edge = the inscribed radius
+    mid = (poly + np.roll(poly, -1, axis=0)) / 2.0
+    np.testing.assert_allclose(np.hypot(mid[:, 0], mid[:, 1]), 0.66, atol=1e-9)
 
 
 def test_fork_tip_offset_matches_robot_geometry():

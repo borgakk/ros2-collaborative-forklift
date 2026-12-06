@@ -468,7 +468,9 @@ class LoadHandler(Node):
     async def identify(self, box, goal_handle):
         """Collect detections of the box in front. Return its robust load pose in odom."""
         target, deadline, last_seen = RobustTarget(), self.now() + self.detect_timeout, None
-        unreadable = other = None
+        unreadable = other = half = None
+        load = self.mission.joint_of(box.box_id)
+        partners = [b for b in load.parts if b != box.box_id] if load is not None else []
         self.seen = collections.Counter()
         while self.now() < deadline:
             self.check_cancel(goal_handle)
@@ -483,6 +485,10 @@ class LoadHandler(Node):
                     self.seen[f'chosen:{det.box_id or "invalid"}'] += 1
                     if not det.valid:
                         other = f'invalid code {det.payload!r} ({det.rejection_reason})'
+                    elif det.box_id in partners:
+                        # the QR code of the other half of the same load: not a wrong load, only
+                        # the own code is not in view (a retry can fix it)
+                        half = det.box_id
                     elif det.box_id != box.box_id:
                         other = f'{det.box_id} ({det.payload})'
                     else:
@@ -501,7 +507,8 @@ class LoadHandler(Node):
             raise HandlingFailure('QR_UNREADABLE', 'a QR code is in view but cannot be decoded')
         raise HandlingFailure('BOX_NOT_VISIBLE',
                               f'{box.box_id} not seen within {self.detect_timeout:.0f} s '
-                              f'(detection messages: {dict(self.seen)})')
+                              + (f'(the code of the other half, {half}, is in view) ' if half
+                                 else '') + f'(detection messages: {dict(self.seen)})')
 
     def refine(self, target, box):
         """Add new detections of the box to the target estimate (if there are new detections)."""

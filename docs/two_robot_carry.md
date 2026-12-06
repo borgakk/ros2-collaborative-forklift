@@ -151,7 +151,16 @@ corridor were added (rear blocked 90 s; placement 0.18 m too deep).
 * **The placement `align` drive** also goes in step (run 24: the robots were 0.26 m apart during
   it and the load slid 10 cm forward on the forks).
 
-Run 25 (real walker): delivered 2/2, 216 s, load at (0.049, 5.271), -90.5 deg.
+* **Turns on the spot beside the partner:** the partner (edge at 0.62 m) was inside the rear swing
+  zone, so the leader's heading corrections at the pickup did nothing (3 failed attempts, run 27).
+  With a joint box `rear_safety` ignores points more than 0.58 m aside in the swing check
+  (`joint_swing_ignore_beyond_y`); a person behind the robot still blocks the turn.
+
+Runs with a real walker, 2026-12-06: 25: 216 s, load at (0.049, 5.271), -90.5 deg; 26: 196 s,
+(0.020, 5.297), -93.1 deg; 28: 214 s, (0.019, 5.317), -90.2 deg; 29: 249 s, (0.033, 5.312),
+-90.4 deg; 30: 243 s, (0.010, 5.310), -90.5 deg; 31: 183 s, (0.050, 5.319), -90.7 deg (the target
+is (0, 5.3, -90 deg)). Run 27 failed (the heading correction above, and the simulator froze for
+about 6 minutes).
 
 Open points: after a failed placement forklift_2 once went to FAULT (not seen since the
 failures stopped); the follower's tracking error in a long stop of the leader was not measured;

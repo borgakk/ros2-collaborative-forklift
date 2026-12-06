@@ -74,6 +74,15 @@ def test_the_partner_of_a_joint_load_beside_the_robot_is_outside_the_narrow_corr
     assert nearest_behind(behind(0.3, y=0.4), narrow) == pytest.approx(0.3), 'a person is seen'
 
 
+def test_the_partner_beside_does_not_block_a_turn_but_a_person_behind_does():
+    joint = dataclasses.replace(CFG, swing_ignore_beyond_y=0.58)
+    partner = [(-0.4, 0.70), (-0.9, 0.72)]            # the side of the other robot
+    person = [(-1.0, 0.1)]
+    assert decide(0.0, 0.2, partner, True, False, CFG).angular_z == 0.0, 'blocked normally'
+    assert decide(0.0, 0.2, partner, True, False, joint).angular_z == 0.2
+    assert decide(0.0, 0.2, person, True, False, joint).angular_z == 0.0
+
+
 def test_rotation_blocked_when_the_rear_would_swing_into_an_obstacle():
     side = [(-0.9, 0.85)]               # adjacent to the rear corner, outside the corridor
     d = decide(0.0, 0.4, side, True, False, CFG)

@@ -48,8 +48,11 @@ class RearSafety(Node):
         self.base_frame = prefix + 'base_footprint'
         # A forklift that carries one load with another one has the partner beside it (1.1 to 1.2 m
         # between the centres): its edge is at 0.62 to 0.70 m. The corridor is narrower then.
-        self.joint_cfg = dataclasses.replace(self.cfg, side_margin=float(p('joint_side_margin',
-                                                                           0.05)))
+        # The partner is also outside the swing check of a turn on the spot: the small
+        # corrections of the heading at the pickup were blocked by it (3 failed attempts).
+        self.joint_cfg = dataclasses.replace(
+            self.cfg, side_margin=float(p('joint_side_margin', 0.05)),
+            swing_ignore_beyond_y=float(p('joint_swing_ignore_beyond_y', 0.58)))
         self.joint = False
         self.scan_timeout = p('scan_timeout', 0.5)
         self.cmd_timeout = p('cmd_timeout', 0.5)

@@ -163,17 +163,17 @@ class HumanTracker:
                 keep.append((t, p))
         self.remembered = keep
 
-    def positions(self, now):
-        return [p for t, p, hits, v in self.people
-                if now - t <= self.timeout and hits >= self.min_hits] + [
-                    p for t, p in self.remembered if now - t <= self.stand_memory]
+    def positions(self, now, remembered=True):
+        """Return the people that are seen (and, with `remembered`, the ones who stood)."""
+        return [p for p, v in self.tracks(now, remembered)]
 
-    def tracks(self, now):
+    def tracks(self, now, remembered=True):
         """Return [(position, velocity)] of the confirmed people."""
-        return [(p, v) for t, p, hits, v in self.people
-                if now - t <= self.timeout and hits >= self.min_hits] + [
-                    (p, (0.0, 0.0)) for t, p in self.remembered
-                    if now - t <= self.stand_memory]
+        out = [(p, v) for t, p, hits, v in self.people
+               if now - t <= self.timeout and hits >= self.min_hits]
+        if remembered:
+            out += [(p, (0.0, 0.0)) for t, p in self.remembered if now - t <= self.stand_memory]
+        return out
 
 
 def predicted_way(position, velocity, horizon=6.0, min_speed=0.25, spacing=0.5):

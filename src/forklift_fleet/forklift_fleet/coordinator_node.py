@@ -152,7 +152,7 @@ class Coordinator(Node):
             ('humans', True), ('human_radius', 2.5), ('human_clear_time', 1.5),
             ('human_horizon', 6.0), ('human_way_clear', 1.6), ('human_corridor', 2.2),
             ('human_reach', 2.2), ('human_cooldown', 1.0), ('human_home_clear', 2.6),
-            ('human_trail', 20.0), ('human_stand_memory', 0.0),
+            ('human_trail', 20.0), ('human_stand_memory', 15.0),
             ('human_backup', 1.0), ('human_backup_speed', 0.4), ('human_swing', 1.8),
             ('pullover_turn_cost', 0.0),
             ('joint_leader', ''),
@@ -746,9 +746,13 @@ class Coordinator(Node):
         self.event(f'{r.id} pulls over to ({spot[0]:.1f}, {spot[1]:.1f}) for {who}')
         return spot
 
-    def people(self, now):
-        """Return the positions of the people that are seen now (not at a place with pallets)."""
-        found = self.tracker.positions(now)
+    def people(self, now, remembered=False):
+        """
+        Return the positions of the people that are seen now (not at a place with pallets).
+
+        With `remembered` also the people who stood still when the robots lost sight of them.
+        """
+        found = self.tracker.positions(now, remembered)
         m = self.mission_cfg
         if not found or m is None:
             return found
@@ -802,11 +806,17 @@ class Coordinator(Node):
         """
         if not self.cfg['humans']:
             return
-        people = self.people(now)
-        tracks = [(p, v) for p, v in self.tracker.tracks(now) if p in people]
+        seen = self.people(now)
+        known = self.people(now, remembered=True)
         for r in self.robots.values():
             if r.pose is None or r.status is None:
                 continue
+            # A robot without a mission (it goes home or pulls over) also keeps away from a
+            # person who stood still and went out of its view (it reverses and turns); a robot
+            # on a mission waits only for the people that it sees (the memory made it slow).
+            people = seen if r.status.mission_running else known
+            tracks = [(p, v) for p, v in self.tracker.tracks(now, not r.status.mission_running)
+                      if p in people]
             cid = f'HUMAN:{r.id}'
             path = [(p.x, p.y) for p in r.status.path_ahead]
             radius = self.cfg['human_radius']

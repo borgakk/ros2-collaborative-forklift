@@ -218,13 +218,17 @@ camera check fails accepts the placement if the partner confirmed its part (sync
 confirmed, 2/2 in 141 s, load at (0.027, 5.315), -89.7 deg). Runs 50 and 51 without a hook:
 2/2 in 170 and 190 s.
 
-Person layer (not a fix, a note). The run 42 case (the forklift crept towards a person who stood
-still after the person went out of its view while it reversed) can be reduced if a person who
-stood still is remembered after the robots lose sight of them (`HumanTracker(stand_memory)`,
-`human_stand_memory` in fleet.yaml, forgotten as soon as a robot looks at the place and sees
-nobody). With 15 s the carry took 320 s instead of about 110 s in run 46 (long stops of 25 to 30 s
-for a person who had gone), so the option is OFF (0.0). It has unit tests and can be tried with
-smaller values.
+Person layer: memory of a person who stood still. The run 42 case (the forklift crept towards a
+person who stood still, after the person went out of its view while it reversed) is reduced if a
+person who stood still is remembered after the robots lose sight of them
+(`HumanTracker(stand_memory)`, `human_stand_memory` 15 s in fleet.yaml; forgotten as soon as a
+robot looks at the place, 1 to 4.5 m ahead within 50 degrees, and sees nobody). For all robots
+this made the carry slow (run 46: 320 s instead of about 110 s, stops of 25 to 30 s for a person
+who had gone). So the memory counts only for a robot without a mission (it goes home or pulls
+over, `mission_running` false); a robot on a mission waits only for the people that it sees.
+Runs 52 to 55 with this: 2/2 in 201 to 243 s, the person never nearer than 0.35 m to a forklift
+outline, load within 5 cm / 2 deg. Four runs do not prove that the case is gone (it was seen in
+2 of about 16 runs before).
 
 Open points: after a failed placement forklift_2 once went to FAULT (that happens only when the
 mission fails for good with a load on the forks; the joint retry now comes first, run 35); the

@@ -204,3 +204,12 @@ def test_a_new_detection_replaces_the_memory():
     last = stood(t, (2.0, 2.0))
     t.update(last + 3.0, [(2.1, 2.0)])
     assert t.remembered == []
+
+
+def test_positions_can_leave_out_the_remembered_people():
+    t = HumanTracker(stand_memory=15.0)
+    last = stood(t, (2.0, 2.0))
+    t.update(last + 3.0, [])
+    assert t.positions(last + 3.0) == [(2.0, 2.0)]
+    assert t.positions(last + 3.0, remembered=False) == []
+    assert t.tracks(last + 3.0, remembered=False) == []

@@ -150,10 +150,17 @@ class MissionManager(Node):
         # The speed of Nav2 (FollowPath.desired_linear_vel) while the leader carries the load: the
         # follower must keep up (at 0.8 m/s it fell 0.8 m behind and pulled its forks out).
         self.carry_speed = p('carry_speed', 0.3)
+        # The global planner (SmacPlanner2D) takes the robot as a point with a clearance. With a
+        # wide load and a partner beside it the leader plans with more clearance from walls and
+        # obstacles; the local controller checks the full formation footprint along the path.
+        self.carry_clearance = p('carry_clearance', 1.3)        # m (normal: 0.66)
+        self.normal_clearance = p('normal_clearance', 0.66)
         self.clear_distance = p('joint_clear_distance', 1.2)    # m: the follower moves away
         self.clear_speed = p('joint_clear_speed', 0.25)         # m/s
         self.normal_speed = p('normal_speed', 0.8)
         self.nav_params = self.create_client(SetParameters, 'controller_server/set_parameters')
+        self.planner_params = self.create_client(SetParameters,
+                                                 'global_costmap/global_costmap/set_parameters')
         self.cmd_pub = self.create_publisher(TwistStamped, 'cmd_vel/approach', 10)
         self.joint_pub = self.create_publisher(Odometry, '/fleet/joint_pose', 10)
         self.error_pub = self.create_publisher(Float32, '/fleet/joint_error', 10)
@@ -472,6 +479,7 @@ class MissionManager(Node):
     async def do_nav_pickup(self, state, goal_handle):
         self.prepare_forks(f'pickup:{self.mission.box(self.fsm.current_box).pickup}')
         box = self.fsm.current_box
+        self.sync.restart(box)                       # a new try: old failures do not count
         if self.sync.partners(box) and not self.mission.is_joint_leader(box):
             # The follower (it can move sideways) comes after the leader: a forklift with long
             # forks turns on the spot only where nothing stands within 1.7 m.
@@ -580,6 +588,23 @@ class MissionManager(Node):
             parameters=[Parameter(name='FollowPath.desired_linear_vel', value=value)])
         await self.nav_params.call_async(request)
 
+    async def set_planner_clearance(self, radius):
+        """Set the clearance (m) that the global planner keeps from obstacles."""
+        if not self.planner_params.wait_for_service(timeout_sec=1.0):
+            self.get_logger().warn('global_costmap set_parameters not available: clearance kept')
+            return
+        request = SetParameters.Request(parameters=[
+            Parameter(name='robot_radius', value=ParameterValue(
+                type=ParameterType.PARAMETER_DOUBLE, double_value=float(radius))),
+            Parameter(name='inflation_layer.inflation_radius', value=ParameterValue(
+                type=ParameterType.PARAMETER_DOUBLE, double_value=float(radius) + 0.55))])
+        result = await self.planner_params.call_async(request)
+        bad = [r.reason for r in result.results if not r.successful]
+        if bad:
+            self.get_logger().warn(f'planner clearance {radius:.2f} m: refused ({bad})')
+        else:
+            self.get_logger().info(f'planner clearance: {radius:.2f} m')
+
     async def lead_carry(self, box, staging, state, goal_handle):
         """Leader: turn the load about its centre, then drive it to the destination."""
         self.carry_flag = 'ready'
@@ -593,12 +618,14 @@ class MissionManager(Node):
         if out is not None:
             return out
         await self.set_nav_speed(self.carry_speed)
+        await self.set_planner_clearance(self.carry_clearance)
         try:
             out = await self.navigate(staging, state, goal_handle,
                                       hold_when=lambda: self.follower_error() > 0.40,
                                       resume_when=lambda: self.follower_error() < 0.15)
         finally:
             await self.set_nav_speed(self.normal_speed)
+            await self.set_planner_clearance(self.normal_clearance)
         if out.ok:
             # Nav2 ends within its yaw tolerance (up to 8 degrees): the two robots would have to
             # correct that one by one at the platform, which twists the rigid load on the forks.
@@ -684,6 +711,7 @@ class MissionManager(Node):
             return Outcome(False, 'DESTINATION_INVALID', f'{dest!r} is not configured')
         self.prepare_forks(f'place:{dest}')
         box = self.fsm.current_box
+        self.sync.restart(box)
         if not self.sync.partners(box):
             return await self.navigate(self.mission.destination_staging(dest), state,
                                        goal_handle)

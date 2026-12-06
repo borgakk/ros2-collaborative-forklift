@@ -77,3 +77,44 @@ def test_begin_forgets_old_reports_and_finish_repeats_zero_for_a_while():
     board.finish('B1', 'insert', 2.0)
     assert 'PROGRESS|B1|insert|0.0' in board.messages(2.5)
     assert 'PROGRESS|B1|insert|0.0' not in board.messages(2.0 + PROGRESS_KEEP + 1.0)
+
+
+def test_abort_carries_the_time_when_the_part_failed():
+    board = SyncBoard()
+    board.hear('ABORT', 'B2', '10.000 pickup ALIGNMENT_FAILED', 41.0)        # a late repeat
+    assert board.aborts['B2'] == (10.0, 'pickup ALIGNMENT_FAILED')
+    assert board.aborted(['B2'], 41.0) == '', 'it failed more than ABORT_KEEP ago'
+    board.hear('ABORT', 'B2', '39.500 pickup ALIGNMENT_FAILED', 41.0)
+    assert 'ALIGNMENT_FAILED' in board.aborted(['B2'], 41.0)
+
+
+def test_a_new_try_ignores_the_failures_of_before_but_not_new_ones():
+    board = SyncBoard()
+    board.hear('ABORT', 'B2', '10.000 pickup ALIGNMENT_FAILED', 10.2)
+    board.restart('B1', 12.0)
+    board.hear('ABORT', 'B2', '10.000 pickup ALIGNMENT_FAILED', 12.2)         # a repeat
+    assert board.aborted(['B2'], 12.3) == ''
+    board.hear('ABORT', 'B2', '13.000 pickup ALIGNMENT_FAILED', 13.1)         # it fails again
+    assert board.aborted(['B2'], 13.2) != ''
+
+
+def test_a_new_try_stops_this_robot_from_saying_that_it_failed():
+    board = SyncBoard()
+    board.abort('B1', 'pickup X', 5.0)
+    board.restart('B1', 6.0)
+    assert 'B1' not in board.aborts
+
+
+def test_a_partner_at_a_later_point_has_passed_this_one():
+    board = SyncBoard()
+    board.hear('ARRIVED', 'B2', 'aligned', 10.0)
+    assert board.ready(['B2'], 'staged', 10.5), 'the partner waits at aligned: it passed staged'
+    assert board.ready(['B2'], 'aligned', 10.5)
+    assert not board.ready(['B2'], 'inserted', 10.5), 'but it has not reached the next point'
+    assert not board.ready(['B2'], 'staged', 10.0 + FRESH + 0.1), 'and the message must be fresh'
+
+
+def test_points_that_are_not_in_the_sequence_need_an_exact_match():
+    board = SyncBoard()
+    board.hear('ARRIVED', 'B2', 'carry_ready', 10.0)
+    assert not board.ready(['B2'], 'leader_staged', 10.5)

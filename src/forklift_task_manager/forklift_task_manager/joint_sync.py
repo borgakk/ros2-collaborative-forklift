@@ -16,6 +16,7 @@ FRESH = 1.2             # s: an arrival is valid for this long after it was hear
 LINGER = 1.6            # s: a robot repeats its arrival this long after it has passed the point
 ABORT_KEEP = 30.0       # s: an abort stays valid (a robot may reach the next gate late)
 PERIOD = 0.25           # s: repeat period
+ORDER = ('staged', 'aligned', 'inserted', 'lifted', 'released')   # one pickup or placement
 PROGRESS_FRESH = 0.8    # s: the distance a partner still has to drive is valid for this long
 PROGRESS_KEEP = 10.0    # s: a robot that finished a drive says so (0 m to go) for this long
 
@@ -25,7 +26,8 @@ class SyncBoard:
 
     def __init__(self):
         self.arrived = {}             # (box, point) -> time heard last
-        self.aborts = {}              # box -> (time, reason)
+        self.aborts = {}              # box -> (time the part failed, reason)
+        self.floor = -1e9             # aborts from before this time are old news (a new try)
         self.waiting = {}             # (box, point) -> expiry (None = until the point is passed)
         self.progress = {}            # (box, phase) -> (time heard, metres still to drive)
         self.finished = {}            # (box, phase) -> expiry: this robot has finished the drive
@@ -35,7 +37,13 @@ class SyncBoard:
         if kind == 'ARRIVED':
             self.arrived[(box, text)] = now
         elif kind == 'ABORT':
-            self.aborts[box] = (now, text)
+            # "12.345 reason": the time when the part failed (the message is repeated, and the
+            # repeats must not look new); an older format without the time counts from now
+            stamp, _, reason = text.partition(' ')
+            try:
+                self.aborts[box] = (float(stamp), reason)
+            except ValueError:
+                self.aborts[box] = (now, text)
         elif kind == 'PROGRESS':
             phase, _, remaining = text.partition('|')
             try:
@@ -44,15 +52,28 @@ class SyncBoard:
                 pass
 
     def ready(self, partners, point, now):
-        return all(now - self.arrived.get((b, point), -1e9) <= FRESH for b in partners)
+        """
+        Tell if all partners are at `point` or already further.
+
+        A partner that waits at a later point has passed this one: it does not say it any more,
+        and a robot that tries again late would wait for it for ever.
+        """
+        later = ORDER[ORDER.index(point) + 1:] if point in ORDER else ()
+        return all(any(now - self.arrived.get((b, p), -1e9) <= FRESH for p in (point,) + later)
+                   for b in partners)
 
     def aborted(self, partners, now):
         """Return 'BOX: reason' of a partner that failed, or ''."""
         for b in partners:
             t, why = self.aborts.get(b, (-1e9, ''))
-            if now - t <= ABORT_KEEP:
+            if now - t <= ABORT_KEEP and t >= self.floor:
                 return f'{b}: {why}'
         return ''
+
+    def restart(self, box, now):
+        """Start a new try of this robot: the failures of before are not valid for it any more."""
+        self.floor = now
+        self.aborts.pop(box, None)             # and this robot stops saying that it failed
 
     def lead(self, partners, phase, mine, now):
         """
@@ -129,7 +150,7 @@ class JointSync:
     def _repeat(self):
         now = self.node.now()
         texts = self.board.messages(now)
-        texts += [f'ABORT|{b}|{why}' for b, (t, why) in self.board.aborts.items()
+        texts += [f'ABORT|{b}|{t:.3f} {why}' for b, (t, why) in self.board.aborts.items()
                   if b in self.mine and now - t <= ABORT_KEEP]
         for text in texts:
             self.pub.publish(String(data=text))
@@ -138,8 +159,14 @@ class JointSync:
         """Tell the partners that this part failed (nothing happens for a normal box)."""
         if self.partners(box):
             self.mine.add(box)
-            self.board.abort(box, reason, self.node.now())
-            self.pub.publish(String(data=f'ABORT|{box}|{reason}'))
+            now = self.node.now()
+            self.board.abort(box, reason, now)
+            self.pub.publish(String(data=f'ABORT|{box}|{now:.3f} {reason}'))
+
+    def restart(self, box):
+        """Start a new try of `box` (nothing for a normal box): forget the failures before it."""
+        if self.partners(box):
+            self.board.restart(box, self.node.now())
 
     def drive_begin(self, box, phase):
         """Start a drive of `phase` that the partners do at the same time."""

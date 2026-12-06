@@ -17,6 +17,7 @@ services, a 20 Hz tick). Thus, a single-threaded executor keeps all subscription
 
 import collections
 import math
+import os
 import signal
 
 from forklift_control.load_handling_logic import (approach_command, ApproachGains,
@@ -142,6 +143,7 @@ class LoadHandler(Node):
         self.rear_block_timeout = p('rear_block_timeout', 90.0)
         self.rear = None
         self.load_in_base = None       # the measured position of the load on the forks
+        self.injected = False          # the test hook has fired
         self.odom = None
         self.fork = None
         self.scan = None
@@ -243,6 +245,16 @@ class LoadHandler(Node):
             raise HandlingFailure('CANCELED', 'cancelled by the client')
         if why:
             raise HandlingFailure('PARTNER_FAILED', why)
+
+    def inject_failure(self, box_id):
+        """
+        Test hook: FORKLIFT_TEST_FAIL_FIRST_PICKUP=<box> makes the first pickup of that box fail.
+
+        It is used to test the joint retry (both forklifts try again). It is off by default.
+        """
+        if os.environ.get('FORKLIFT_TEST_FAIL_FIRST_PICKUP') == box_id and not self.injected:
+            self.injected = True
+            raise HandlingFailure('ALIGNMENT_FAILED', 'injected failure (test hook)')
 
     # ------------------------------------------------------------------ building blocks
 
@@ -719,6 +731,7 @@ class LoadHandler(Node):
 
     async def _pickup(self, goal_handle):
         self.busy = True
+        self.sync.restart(goal_handle.request.box_id)       # a new try: old failures do not count
         result = PickupLoad.Result()
         log = self.get_logger()
         try:
@@ -737,6 +750,7 @@ class LoadHandler(Node):
             self.publish_feedback(goal_handle, 'check_stationary')
             await self.require_stationary(goal_handle)
             await self.joint_gate(goal_handle, box.box_id, 'staged')
+            self.inject_failure(box.box_id)
             self.publish_feedback(goal_handle, 'forks_to_insertion_height')
             await self.set_fork(hp.insert, goal_handle)
 
@@ -876,6 +890,7 @@ class LoadHandler(Node):
 
     async def _place(self, goal_handle):
         self.busy = True
+        self.sync.restart(goal_handle.request.box_id)
         result = PlaceLoad.Result()
         log = self.get_logger()
         req = goal_handle.request

@@ -140,9 +140,23 @@ corridor were added (rear blocked 90 s; placement 0.18 m too deep).
   partner (`navigation/joint_side`, +1 partner on the left, -1 right, published by the mission
   node; the side does not change when the load turns, it is a rigid body). Nav2 (local costmap,
   collision monitor) checks the whole formation against obstacles, and the partner and the load
-  are no obstacles for the LiDAR filters. The global planner still plans with a circle around
-  one robot: it does not know that the formation is 3 m wide (it is fine in the open hall, a
-  narrow passage would need a wider planner model).
+  are no obstacles for the LiDAR filters. The global planner (SmacPlanner2D) cannot check a
+  footprint: it takes the robot as a point and keeps a clearance from the inflated obstacles.
+  While the leader carries (`lead_carry`) the clearance is 1.3 m instead of 0.66 m
+  (`carry_clearance`, set on the global costmap with SetParameters: `robot_radius` and
+  `inflation_layer.inflation_radius`), so the path keeps away from walls. The swept footprint of
+  the whole formation is checked by the local controller (use_collision_detection). A passage
+  that is too narrow for the formation is therefore found by the controller, not by the planner;
+  a planner that checks footprints (SmacPlannerHybrid) would be the next step.
+* **Joint retry:** when one part of the load fails before the lift (alignment, QR, navigation),
+  the other one gets PARTNER_FAILED, which is a retryable code for the pickup, the placement and
+  the navigation, so both try again (the retry counts of `mission_manager.yaml` apply). An abort
+  message carries the time of the failure; a robot that starts a new try ignores the older ones
+  (`SyncBoard.restart`), and a robot that waits at a later sync point counts as having passed the
+  earlier ones (`ORDER`), otherwise a late retry waited for a message that was not repeated.
+  Test: `FORKLIFT_TEST_FAIL_FIRST_PICKUP=BOX_M1 python3 scripts/person_test.py --world open
+  --mission carry` makes the first pickup of BOX_M1 fail (test hook in `load_handler`; off by
+  default). Run 33: both retried, delivered 2/2, load at (-0.034, 5.373).
 * **After the release** (`mission_node.separate`): the follower strafes 1.2 m away from the leader
   and the leader waits for it (sync point `separated`). Before this both stood 1.2 m apart on the
   side of the other one's home: the differential leader could not turn (rear swing zone) or

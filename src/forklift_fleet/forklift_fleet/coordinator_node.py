@@ -136,7 +136,8 @@ class Coordinator(Node):
         self.cfg = {k: p(k, d) for k, d in (
             ('heartbeat_timeout', 5.0), ('ack_timeout', 8.0), ('ack_retries', 2),
             ('comm_cooldown', 30.0), ('max_task_attempts', 2), ('mission_timeout', 3000.0),
-            ('zone_radius', 2.0), ('reservation_ttl', 20.0), ('zone_approach_margin', 3.5),
+            ('zone_radius', 2.0), ('body_reach', 1.4), ('reservation_ttl', 20.0),
+            ('zone_approach_margin', 3.5),
             ('path_clearance', 2.2), ('path_lookahead', 5.0),
             ('conflict_check_distance', 9.0), ('resume_distance', 3.0),
             ('deadlock_timeout', 8.0), ('deadlock_window', 6.0),
@@ -944,6 +945,29 @@ class Coordinator(Node):
             if self.send_pullover(yl, pr, path):
                 c.recovery = f'{yl.id} pulls over beside the way'
 
+    def clear_destination(self, c, pr, yl, path):
+        """
+        Send the yielding robot out of the destination zone of the priority robot.
+
+        A robot that gives way and stands in or at the edge of the zone of the target of the
+        other robot (for example, its home) is not on the path, so `make_way` does not move it.
+        The other robot drives around it, reaches the zone, finds the zone occupied and waits
+        there for the yielding robot, which waits for it. That cyclic wait lasted 34 s in a
+        Gazebo run (the 90 s budget of the home runs was then too short). Here the yielding
+        robot goes at once to a place outside the zone and beside the way. `send_pullover` has
+        the cooldown, and it keeps a pull over that is on its way.
+        """
+        zone = self.zones.get(self.target_zone(pr))
+        # The body is long (the tail or the forks reach 1.4 m from the centre): a robot that
+        # stands at the edge of the zone already covers the target pose of the other robot.
+        if zone is None or yl.pose is None or not in_zone(
+                yl.pose, (zone[0], zone[1], zone[2] + self.cfg['body_reach'])):
+            return
+        if self.send_pullover(yl, pr, path):
+            c.recovery = f'{yl.id} leaves {pr.id} destination zone'
+            self.event(f'{c.id}: {c.recovery}')
+            self.publish_conflict(c)
+
     async def end_pullover(self, r):
         """Stop a pull over (the robot continues its work from where it is)."""
         if r.nav is not None and r.nav[0] == 'pull over':
@@ -1612,6 +1636,7 @@ class Coordinator(Node):
             wants_to_move = (pr.status.nav_active and
                              pr.status.state not in ('PICKING', 'PLACING'))
             c.monitor.update(now, pr.pose, in_way and wants_to_move)
+            self.clear_destination(c, pr, yl, pa)
             # The same test as the detection: the path in front of the priority robot against the
             # position of the yielding robot and the route on which it stopped.
             still = path_conflict(pr.pose, pa, yl.pose, c.yielder_path,

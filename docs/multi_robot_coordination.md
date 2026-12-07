@@ -283,6 +283,7 @@ When it is used (`coordinator_node.py`):
 | Situation | Reaction |
 |---|---|
 | The robot that gives way in a path conflict stands in the way of the priority robot (`make_way`) | it goes beside the way, the priority robot passes, then the robot continues its work from there (its pull over is stopped, `end_pullover`). A robot that is not in the way waits where it stands. |
+| The robot that gives way stands in or at the edge of the destination zone of the priority robot (`clear_destination`, `body_reach` 1.4 m: its tail or forks cover the target pose) | it goes at once to a place outside the zone and beside the way. Before this change, the priority robot drove around it, found the zone occupied, and the two robots waited for each other for 34 s. |
 | A robot without a task stands within 3.2 m of the way of a robot that works (its Nav2 plan, or the line to its place), `pull_over_idle` | it goes beside the way at once, before the working robot has to stop. No timer, and the working robot does not need to be stuck |
 | A robot without a task stands in a zone and a robot waits for the zone | it goes beside the way at once, and the wait ends when it has left the zone (not when its task was delivered, the robots met in the shelf before) |
 | A robot without a task wants to drive home, and the way home passes a working robot or its zone (`busy_robot_near`) | it waits where it is (a free place if it was in the way), the drive home would cross the way |

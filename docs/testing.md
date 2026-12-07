@@ -38,16 +38,20 @@ The results below are from the multi-forklift version of 2026-10-29.
 ## Full suite on 2026-12-07 (after the joint-carry work)
 
 `colcon test` of `forklift_test` with the Gazebo tests: 21 test files in about 30 min, **714 tests,
-20 files pass**. All Gazebo tests pass except `test_sim_fleet_conflicts`:
+20 files pass**. All Gazebo tests pass except `test_sim_fleet_conflicts` (found two problems, see
+below; the second one is solved and the test passes 6 of 6 runs after the change):
 
 * **Body overlap (solved in the test).** The test outline of a robot was a box of |y| <= 0.61 m over
   the whole length. The chassis is 0.64 m wide, so a robot that passed 5 to 12 cm from the other one
   was reported as touching (3 of 4 runs). The outline now comes from the model (chassis, wheels,
   mast, fork tines). After that: 0 overlap samples in 4 of 4 runs.
-* **Head-on at the east end of the hall (open).** In 1 of 4 runs the two robots needed 34 s to leave
-  the cyclic wait (forklift_1 stood in the home zone of forklift_2). The mission then ended after 90 s
-  and forklift_1 was not at home. 3 of 4 runs pass (mission 23 s). The wait is a design value of the
-  deadlock recovery, so the test is not stable yet.
+* **Head-on at the east end of the hall (solved).** In 1 of 4 runs the mission ended after 90 s
+  and forklift_1 was not at home. forklift_1 gave way and stood at the edge of the home zone of
+  forklift_2: its tail covered the target pose of forklift_2, but it was not on the path and not in
+  the zone, so nothing moved it (a cyclic wait of 34 s). The coordinator now sends a robot that
+  gives way out of the destination zone of the other robot (`clear_destination`, with
+  `body_reach` 1.4 m). After the change: 6 of 6 runs pass, 5 of them in 23 s and one with a pull
+  over in 41 s.
 * **Shutdown crash (open).** In 2 of the earlier runs `parameter_bridge` (code -11) or
   `lifecycle_starter` (code 1) ended with an error while Gazebo stopped, after the test body had
   passed. The 4 last runs did not show it.

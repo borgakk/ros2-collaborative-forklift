@@ -45,6 +45,7 @@ fleet_coordinator:
     recovery_penalty: 5.0
     detour_factor: 1.3
     # --- zones and conflicts (conflicts.py) ---
+    body_reach: 1.4                # m from the centre of a robot to the end of its tail or forks: a robot that gives way this near to a zone is sent out of it
     zone_radius: 2.0               # around the point between the staging pose and the load of a place
     reservation_ttl: 20.0          # renewed at each cycle while necessary; old reservations expire
     zone_approach_margin: 3.5      # if a zone is not granted, wait at this distance outside it

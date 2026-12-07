@@ -21,6 +21,7 @@ xacro src/forklift_description/urdf/forklift.urdf.xacro params_file:=/abs/path/m
 | xacro argument | Default | Purpose |
 |---|---|---|
 | `params_file` | package `config/forklift_params.yaml` | YAML with dimensions and masses (absolute path) |
+| `params_overlay` | empty | YAML that replaces whole top-level sections of `params_file` (a robot type, refer to "Robot types") |
 | `sim_backend` | `mock` | ros2_control plugin: `mock` (`mock_components/GenericSystem`) or `gazebo` (`gz_ros2_control/GazeboSimSystem`). Other values stop the generation. |
 | `ros2_control` | `true` | Include the `<ros2_control>` block |
 | `extensions` | empty | Absolute path to a xacro for a specified simulator (Gazebo sensors and plugins). This keeps this package independent of the simulator. |
@@ -45,14 +46,14 @@ xacro src/forklift_description/urdf/forklift.urdf.xacro params_file:=/abs/path/m
 
 | Joint | Type | Parent → child | Axis | Limits |
 |---|---|---|---|---|
-| `left/right_drive_wheel_joint` | continuous | `base_link` → wheel | +y | 6 rad/s, 400 N·m |
+| `left/right_drive_wheel_joint` | continuous | `base_link` → wheel | +y | 8 rad/s, 400 N·m |
 | `fork_lift_joint` | prismatic | `mast_link` → `fork_carriage_link` | +z | 0–1.00 m, 0.20 m/s, 10 kN |
 | all other joints | fixed | refer to [coordinate_frames.md](coordinate_frames.md) | | |
 
 ## ros2_control interfaces
 | Joint | Command | State |
 |---|---|---|
-| `left_drive_wheel_joint`, `right_drive_wheel_joint` | `velocity` (±6 rad/s) | `position`, `velocity` |
+| `left_drive_wheel_joint`, `right_drive_wheel_joint` | `velocity` (±8 rad/s) | `position`, `velocity` |
 | `fork_lift_joint` | `velocity` (±0.20 m/s); position goals go through the `SetForkHeight` action | `position`, `velocity`, `effort` (load sensing) |
 
 ## Mass properties
@@ -66,8 +67,8 @@ xacro src/forklift_description/urdf/forklift.urdf.xacro params_file:=/abs/path/m
 | `mast_link` | 120 | **approximation:** one solid box around the two uprights |
 | `fork_carriage_link` | 60 | **approximation:** one solid box around the two bars |
 | forks | 2 × 25 | tine box and shank box (parallel-axis theorem), mass divided by volume |
-| sensors | 0.35 total | small boxes and cylinders |
-| **Total** | **1350.3** | center of mass at x = −0.47, z = 0.54 m (no load, forks down) |
+| sensors | 0.55 total (front LiDAR 0.2, rear LiDAR 0.2, camera 0.1, IMU 0.05) | small boxes and cylinders |
+| **Total** | **1350.55** | center of mass at x = −0.47, z = 0.54 m (no load, forks down) |
 
 The masses are engineering estimates for a compact electric pallet stacker. They are not
 datasheet values. The rated load is 500 kg. The mission boxes are much lighter (~30 kg).
@@ -78,8 +79,9 @@ of 0.15 m or more, with no load and with 50 kg at all lift heights. With the ful
 tip line of the front axle.
 
 ## Overall dimensions
-Length 2.53 m (x ∈ [−1.15, 1.38], counterweight to fork tips), width 0.92 m (across the drive
-wheels), height 2.15 m (mast top). The Nav2 footprint uses these dimensions.
+Length 2.53 m (x ∈ [−1.15, 1.38], counterweight to fork tips; 2.61 m with the housing of the rear
+LiDAR), width 0.92 m (across the drive wheels), height 2.15 m (mast top, standard robot). The Nav2
+footprint uses these dimensions with a margin of about 3 cm (`forklift_navigation/config/footprints.yaml`).
 
 ## Validation
 ```bash
@@ -101,8 +103,9 @@ colcon test --packages-select forklift_description && colcon test-result --verbo
 ros2 launch forklift_description display.launch.py
 ```
 
-The tests (`test/test_urdf_model.py`, 40 cases, and `test/test_mock_control_interfaces.py`)
-check these items:
+The tests (`test/test_urdf_model.py`, 45 cases, and `test/test_mock_control_interfaces.py`)
+check these items. The files `test/test_robot_types.py` (34 cases) and `test/test_mecanum_model.py`
+(14 cases) check the robot types.
 * Generation for each backend; backends that are not valid are refused; `check_urdf`; the
   `gz sdf` conversion keeps the movable joints.
 * The exact set of links and joints, one tree with the root `base_footprint`, only collision
@@ -112,13 +115,13 @@ check these items:
 * Joint axes and limits. The ros2_control command limits agree with the URDF limits.
 * The robot stays on its wheels and casters. Fork height = 0.05 + *q*. Fork reach and spacing.
 * Clearances: the carriage does not touch the mast. The LiDAR plane does not touch the tines,
-  the carriage or the mast. The camera optical frame obeys REP-103 and sees the fork tips and a
+  the carriage or the mast. The rear LiDAR faces backward and its scan is clear. The camera optical frame obeys REP-103 and sees the fork tips and a
   QR code at 1.0–2.5 m. The lifted carriage stays out of the top of the image.
 * Center of mass and tip-over checks. YAML overrides go to the geometry and to the ros2_control
   limits.
 * Live: `controller_manager` loads the mock hardware, the component is `active`, all 3 command
   interfaces and 7 state interfaces are present and not claimed, and `robot_state_publisher`
-  publishes all 16 child frames.
+  publishes the 16 child frames of the test list (`rear_lidar_link` is not in that list).
 
 ## Robot types
 
@@ -133,7 +136,7 @@ standard robots).
 |---|---|---|---|
 | Overlay | none | `forklift_high_lift.yaml` | `forklift_mecanum.yaml` |
 | Drive | differential, 2 casters | differential, 2 casters | 4 Mecanum wheels |
-| Navigation speed (Nav2) | 0.4 m/s | 0.4 m/s | 1.0 m/s (hard limit 1.5 m/s) |
+| Navigation speed (Nav2) | 0.8 m/s | 0.8 m/s | 1.0 m/s (hard limit 1.5 m/s) |
 | Lift travel / max fork top | 1.00 m / 1.05 m | **2.00 m / 2.05 m** | 0.45 m / 0.50 m |
 | Mast height | 2.15 m | **2.85 m** | **1.20 m** |
 | Lift speed (hard / profile) | 0.20 / 0.15 m/s | 0.60 / 0.50 m/s | 0.50 / 0.40 m/s |
@@ -148,15 +151,17 @@ heavier counterweight and mast, so that the forward tipping margin at 2 m with t
 `forklift_description/test/test_robot_types.py` checks the lift range, the capacity order, the
 mast height, the stability and that each type can do the existing mission (the platforms are at
 0.25 m). The overlay `navigation` and `lift_controller` sections change the Nav2 parameters and the
-lift profile of one robot (`robot.launch.py`). Capacity and lift range are **not yet used by the
-fleet allocator**: it can assign a load to a robot that cannot lift it.
+lift profile of one robot (`robot.launch.py`). The fleet allocator uses the capacity and the lift
+range: `max_load_kg` and `max_lift_height` of each robot in `forklift_fleet/config/fleet.yaml`
+(`can_carry` in `allocator.py`). It does not give a task to a robot that cannot do it
+([racks.md](racks.md)).
 
 ## Mecanum variant (`drive_type: mecanum`)
 
 The fast robot has 4 driven wheels. It uses the same xacro as the differential robot. The
 overlay `config/forklift_mecanum.yaml` replaces the `drive_wheel` section and sets
 `drive_type: mecanum` (xacro argument `params_overlay`). `robot.launch.py` selects it with
-`drive_type:=mecanum`.
+`robot_type:=mecanum`.
 
 | Item | Differential (default) | Mecanum |
 |---|---|---|
@@ -201,8 +206,8 @@ with the ground truth. The EKF fuses `vx`, `vy` and `vyaw` of the odometry.
 * If `vx`, `vy` and `wz` are all at their limits at the same time, the wheel speed limit is
   exceeded. Navigation must use smaller combined limits.
 * The Mecanum robot did the existing mission in the fleet together with the high-lift robot
-  (`docs/PROJECT_PLAN.md`, section 4). The pickup/place skills still use the same slow approach
-  and insertion speeds.
+  (`docs/PROJECT_PLAN.md`, section 4). The `load_handler` section of its overlay gives faster
+  approach and insertion speeds (0.80 / 0.35 m/s) than the default (0.40 / 0.25 m/s).
 
 ## Known limitations
 * The caster behavior is an approximation (spheres with no friction).

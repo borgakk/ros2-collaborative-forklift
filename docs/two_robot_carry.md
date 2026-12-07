@@ -1,10 +1,10 @@
 # Two-robot carry: one big load, two forklifts
 
-Status 2026-12-05: steps 1 to 5 are built and the mission `warehouse_mission_carry.yaml` runs to
-the end in the open world, also with a person who walks through the hall (`MISSION_COMPLETE`; the
-load lands on the wide platform within 5 cm and 1.6 degrees of the target (0, 5.3, -90 deg) in
-the last three runs, flat, no contact). The sections below keep the plan; "What was built" (at the
-end) tells what differs from it.
+Status 2026-12-07: steps 1 to 5 are built and the mission `warehouse_mission_carry.yaml` runs to
+the end in the open world, also with a person who walks through the hall (`MISSION_COMPLETE`). In
+the runs below that delivered, the load lands on the wide platform within 10 cm and 5 degrees of
+the target (0, 5.3, -90 deg), most of them within 5 cm. The sections below keep the plan; "What
+was built" (at the end) tells what differs from it.
 
 ## What the user asked for
 
@@ -25,7 +25,8 @@ end) tells what differs from it.
 | `worlds/warehouse_open.sdf` | no `columns` model; platform SHELF_02 is 2.8 x 1.0 m (was 1.2 x 1.0); the yellow pickup marking PICK_02 is 2.8 x 1.2 m |
 | `maps/warehouse_open.pgm/.yaml` | the two columns erased; the outline of SHELF_02 redrawn 2.8 m wide (937 pixels changed) |
 
-The world keeps the name `warehouse`, so all topic and service names are the same. Start it with
+The same script also makes `world:=columns` (see "Columns back" at the end). The world keeps the
+name `warehouse`, so all topic and service names are the same. Start it with
 `ros2 launch forklift_bringup multi_sim.launch.py world:=open` (`world:=default` is the old one).
 `person_test.py --world open` runs the person test there. The launch argument `map` of
 `robot.launch.py` carries the map to Nav2, to the fleet agents (person detection) and to the
@@ -50,9 +51,10 @@ half like a normal pallet:
 * The mass is 75 kg (2.5 times 30 kg, 37.5 kg for each forklift, below the rated load of both).
 * The pickup places are two poses 1.2 m apart (PICK_BIG_L, PICK_BIG_R) on the wide marking; the
   destinations two poses 1.2 m apart on the wide platform (SHELF_02).
-* `load:` in the mission file is one global geometry today (`mission_config.py`,
-  `generate_load_models.py`). The big load needs its own geometry, so the config gets a second
-  `load` entry for the model of the big load (the QR of the halves still follows the normal grammar).
+* `load:` in the mission file is one global geometry (`mission_config.py`,
+  `generate_load_models.py`). The big load needs its own geometry. In the built version the two
+  halves are two boxes of the mission, and a `joint_loads` entry (`BIG_1`, parts, mass) tells the
+  code that they are one body (the QR of the halves still follows the normal grammar).
 
 ## Step 3: joint task in the coordinator (choice)
 
@@ -140,14 +142,10 @@ corridor were added (rear blocked 90 s; placement 0.18 m too deep).
   partner (`navigation/joint_side`, +1 partner on the left, -1 right, published by the mission
   node; the side does not change when the load turns, it is a rigid body). Nav2 (local costmap,
   collision monitor) checks the whole formation against obstacles, and the partner and the load
-  are no obstacles for the LiDAR filters. The global planner (SmacPlanner2D) cannot check a
-  footprint: it takes the robot as a point and keeps a clearance from the inflated obstacles.
-  While the leader carries (`lead_carry`) the clearance is 1.3 m instead of 0.66 m
-  (`carry_clearance`, set on the global costmap with SetParameters: `robot_radius` and
-  `inflation_layer.inflation_radius`), so the path keeps away from walls. The swept footprint of
-  the whole formation is checked by the local controller (use_collision_detection). A passage
-  that is too narrow for the formation is therefore found by the controller, not by the planner;
-  a planner that checks footprints (SmacPlannerHybrid) would be the next step.
+  are no obstacles for the LiDAR filters. The global planner of a normal drive (SmacPlanner2D)
+  cannot check a footprint, so the leader switches to the planner `Formation` during the carry
+  (see "Footprint-aware global planner" below). The local controller also checks the swept
+  footprint of the whole formation (use_collision_detection).
 * **Joint retry:** when one part of the load fails before the lift (alignment, QR, navigation),
   the other one gets PARTNER_FAILED, which is a retryable code for the pickup, the placement and
   the navigation, so both try again (the retry counts of `mission_manager.yaml` apply). An abort

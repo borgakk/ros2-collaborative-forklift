@@ -93,7 +93,7 @@ robot parameters:
 | Lateral / heading error before insertion | 3 cm / 2° | 10 cm pocket clearance on each side, less 1.1 m of blind travel at 2° (≈ 4 cm) |
 | Speeds | approach 0.40, insert 0.25 (0.15 in the pocket entrance), reverse 0.30 m/s; Mecanum 0.80 / 0.35 (0.20) / 0.50 | braking profile v = sqrt(vmin² + 2·a·d) with a = 0.4 m/s² (Mecanum 0.6) and a 0.04 m/s creep for the last 3 cm. The old law v = 0.8·d never reached the maximum speed (time constant 1.25 s). The rear LiDAR still protects the reverse motion |
 | Approach steering gains | heading 2.0, lateral 5.0, ≤ 0.4 rad/s | removes 15 cm / 10° in 0.7 m (unit test) |
-| Lift | limits from the URDF (0–1 m, 0.2 m/s), action timeout 30 s | lift_controller refuses goals out of range |
+| Lift | limits from the URDF (standard robot: 0–1 m, 0.2 m/s; high-lift: 0–2 m, 0.6 m/s; Mecanum: 0–0.45 m, 0.5 m/s), action timeout 30 s | lift_controller refuses goals out of range |
 | Load check | 0.5–2.0 × mass to accept; < 5 kg means empty | effort − (110 kg × g), mass from the URDF |
 | Detection / stationary / stall | 8 s / 5 s / 2 s | |
 
@@ -106,12 +106,12 @@ robot parameters:
 | Transport (Nav2, 634 samples at 30 Hz) | load-on-forks drift 0.9 cm along / 1.5 cm across, height constant at 0.180 m, tilt 0.00° |
 | Placement at SHELF_01 (ground truth) | 1.4 cm / 1.0° from the target, on the platform deck at z = 0.250 m, no movement after the release (5 runs: 1.4–5.9 cm, ≤ 1.2°) |
 | Placement (camera check by the robot) | 2.5 cm / 1.1° |
-| No teleport | 5,861 load poses; maximum load speed 0.45 m/s (robot limit 0.4) |
+| No teleport | 5,861 load poses; maximum load speed 0.45 m/s (robot limit then 0.4 m/s) |
 | Failure cases | `INVALID_REQUEST` (unknown box), `NOT_CARRYING`, `DESTINATION_MISMATCH` (no motion), `IDENTITY_MISMATCH` (BOX_B requested, BOX_A in front), `BOX_NOT_VISIBLE` (empty pickup) |
 
-Unit tests: `test_load_handling_logic.py` (15 tests: geometry, controller convergence forward
-and in reverse, heights, robust target, load window) and `test_config_consistency.py` (handler
-geometry against the URDF). Static test: `test_no_simulator_shortcuts.py` (no teleport, no
+Unit tests: `test_load_handling_logic.py` (38 tests: geometry, controller convergence forward
+and in reverse, heights, robust target, load window, pickup from a deck) and
+`test_config_consistency.py` (20 tests, handler geometry against the URDF). Static test: `test_no_simulator_shortcuts.py` (no teleport, no
 attachment joints, no ground truth and no Gazebo load names in the autonomy code).
 
 ### Differences between runs
@@ -149,10 +149,21 @@ or a last QR measurement nearer to the pallet.
 * **The placement alignment uses AMCL** (3–8 cm). Only the LiDAR face range checks it. The
   0.2 m lateral margin of the platform is sufficient for this error, but the platform has no
   visual fiducial.
-* **One load type** (dimensions from the mission configuration). One pallet on each platform,
-  one level.
+* **One load type** (dimensions from the mission configuration), except the big joint load of
+  the two-robot carry. One pallet on each platform. The two-level racks hold one pallet on each
+  deck (refer to [racks.md](racks.md)).
 * **Physics:** DART contact with μ 0.6–0.8 and low accelerations (≤ 0.4 m/s²). Harder braking
   or forks with no tilt can cause different behavior. There is no mast tilt to hold the load.
+
+## Racks and joint loads
+
+* **Pickup from and placement on a rack deck.** The skills use the deck height from the mission
+  configuration (`surface_height`, `pickup_heights()`). The camera is on the fork carriage. The
+  details are in [racks.md](racks.md).
+* **Joint loads.** For a load that two robots carry, the skills wait for the partner. The result
+  code `PARTNER_FAILED` shows that the other robot failed or did not come. Details:
+  [two_robot_carry.md](two_robot_carry.md).
+* The result code `REAR_BLOCKED` shows that the rear LiDAR stopped a reverse motion for too long.
 
 ## Faster handling (2026-11-26)
 
@@ -160,7 +171,7 @@ or a last QR measurement nearer to the pallet.
   about `base_footprint` (`fine_align`). The Mecanum robot (`holonomic: true` in its overlay) also
   moves sideways (up to 15 cm). The back-off (0.4 m rearward, new approach) stays for larger errors.
 * **Forks move during the navigation.** The mission manager publishes `handling/prepare`
-  (`pickup` or `place:<destination>`) when a navigation starts. The load handler moves the forks
+  (`pickup`, `pickup:<place>` or `place:<destination>`) when a navigation starts. The load handler moves the forks
   to the insertion or placement height. The skill skips its lift goal if the forks are there.
 * **The forks go down while the camera verifies the placement** (after the retract).
 * **The retract after a placement drives straight (`retract_straight`, 1.0 m).** The controller
@@ -174,8 +185,10 @@ or a last QR measurement nearer to the pallet.
 * **Nav2 staging tolerance** 0.15 m / 0.15 rad (was 0.08 / 0.06): the camera approach corrects the rest.
 * **Pocket entrance at 0.15 m/s.** With 0.25 m/s from the start, the forks pushed a pallet by
   12–23 cm in some runs (real pose from Gazebo). The entry zone is the tip gap + 0.20 m.
-* Rejected: MPPI with the Omni model for the Mecanum robot. The mission took 270 s instead of
-  127 s (the control loop dropped to 11.8 Hz on this CPU).
+* MPPI with the Omni model for the Mecanum robot: first rejected (the mission took 270 s instead
+  of 127 s). Later it was adopted. The cause of the slow ramp was the sampled accelerations of
+  0.8 / 0.5: now they are 3.0, and the velocity smoother sets the real limits
+  (`navigation:` section of `forklift_mecanum.yaml`).
 
 ### Why the differential robot pushed the pallet (2026-11-26)
 

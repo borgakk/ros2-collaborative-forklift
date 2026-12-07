@@ -33,11 +33,12 @@ ROBOT_FRAMES = [
     'base_link', 'left_drive_wheel_link', 'right_drive_wheel_link', 'left_caster_link',
     'right_caster_link', 'counterweight_link', 'overhead_guard_link', 'mast_link',
     'fork_carriage_link', 'left_fork_link', 'right_fork_link', 'fork_tip_frame',
-    'lidar_link', 'camera_link', 'camera_optical_frame', 'imu_link',
+    'lidar_link', 'rear_lidar_link', 'camera_link', 'camera_optical_frame', 'imu_link',
 ]
 # topic: (type, expected Hz, frame_id)
 STREAMS = {
     '/scan': (LaserScan, 10.0, 'lidar_link'),
+    '/scan_rear': (LaserScan, 10.0, 'rear_lidar_link'),
     '/imu/data': (Imu, 100.0, 'imu_link'),
     '/camera/image_raw': (Image, 10.0, 'camera_optical_frame'),
     '/camera/camera_info': (CameraInfo, 10.0, 'camera_optical_frame'),

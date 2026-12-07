@@ -1,6 +1,7 @@
 # Multi-Forklift Coordination and Rear LiDAR
 
-Two autonomous forklifts operate in one warehouse and do the same three-box mission. A central
+Two autonomous forklifts operate in one warehouse and do the same three-box mission (the racks and
+carry missions are in [racks.md](racks.md) and [two_robot_carry.md](two_robot_carry.md)). A central
 **fleet coordinator** gives the tasks to the robots and solves the conflicts. Each robot fully
 controls its own navigation, perception and lift. Each forklift (also a single forklift) has a
 **rear LiDAR** that guards all reverse motion.
@@ -12,6 +13,9 @@ ros2 launch forklift_bringup sim.launch.py start_mission:=true
 # two forklifts + coordinator; start the fleet mission immediately, or send a goal:
 ros2 launch forklift_bringup multi_sim.launch.py start_mission:=true
 ros2 launch forklift_bringup multi_sim.launch.py rviz:=true
+# other missions and worlds (mission: default | racks | racks_pick | racks_east | carry;
+# world: default | open | columns):
+ros2 launch forklift_bringup multi_sim.launch.py mission:=racks start_mission:=true
 ros2 action send_goal --feedback /fleet/run forklift_interfaces/action/RunMission "{}"
 ros2 topic echo /fleet/status          # tasks, owners, robots, reservations
 ros2 topic echo /fleet/conflicts       # each conflict and its solution
@@ -166,7 +170,7 @@ known limitation.
 | progress, completion | robot → coordinator | RunMission feedback / result + status lists | delivered only after the placement verification of the robot |
 | failure | robot → coordinator | RunMission result, MISSION_FAILED | released if no load was lifted, HELD if not |
 | yield / resume | coordinator → robot | `/<id>/mission/pause`, `/<id>/mission/resume` | the pause waits during pickup and placement |
-| move away / back off | coordinator → robot | `/<id>/navigate_to_pose`, `/<id>/backup` | guarded by the rear LiDAR |
+| move away / back off | coordinator → robot | `/<id>/navigate_to_pose`, `/<id>/backup`, `/<id>/drive_on_heading` | back-off and reverse moves guarded by the rear LiDAR |
 | conflicts | coordinator → all | `/fleet/conflicts` (ConflictEvent) | type, robots, tasks, resource, solution, wait, success |
 | shared state | coordinator → all | `/fleet/status` (FleetStatus, latched) | tasks, robots, reservations |
 | claims | any node → coordinator | `/fleet/claim_task` (ClaimTask) | authoritative; one grant for each box |
@@ -203,7 +207,7 @@ states of the robot, from the fleet agent, are: `IDLE`, `TASK_ASSIGNED`,
 |---|---|---|
 | duplicate claim | registry | the first valid claim wins; the coordinator refuses the other claim (TASK_CLAIM event) |
 | zone (pickup, shelf, home) | a robot goes to a place with a reserved zone, or a different robot holds or is in the zone; or the path of a robot leads into the zone of a robot that works there | **one decision for each pair** (arbiter, below): the robot without the priority waits (outside the zone if it has not entered); the robot with the priority goes on, it is never paused for an intruder; the coordinator sends an idle occupant to home |
-| path / head-on / intersection | the two robots navigate, and the Nav2 path of one robot (next 5 m) comes in 2.2 m of the other robot or its path | priority rules → the robot that gives way pauses; it continues when the path of the priority robot does not touch its position or its route, and the robots are more than 3 m apart |
+| path / head-on / intersection | the two robots navigate, and the Nav2 path of one robot (next 5 m) comes in 2.2 m of the other robot or its path | priority rules → the robot that gives way pauses (and goes beside the way or out of the destination zone of the priority robot, refer to "Make way" below); it continues when the path of the priority robot does not touch its position or its route, and the robots are more than 3 m apart |
 | blocked path (stationary robot) | (not a coordination conflict) | Nav2 sees the robot with the front or rear LiDAR and makes a new path around it |
 | reverse motion into a different robot | the rear state of the robot is STOP during a manoeuvre, and the other robot is behind it | the robot behind gives way and goes beside the way at once (a free place at least 3.2 m from the line behind the reversing robot, `rear_points`); only if there is no free place, it goes to its wait location (home) after 8 s; the robot in reverse continues when its rear is clear |
 | deadlock | the robot that gives way **stands on the path** of the priority robot, the priority robot wants to move (it navigates, it is not picking or placing) and moved less than 0.2 m in 6 s, for 8 s (`DeadlockMonitor`: a robot that waits out of the way is never a deadlock) | 1) the robot that gives way moves back 1 m (only if its rear LiDAR is clear); 2) the right of way changes one time; 3) ESCALATED (reported, no blind manoeuvre) |
@@ -234,9 +238,9 @@ again and again, and paused and resumed the two robots in turns every 1-3 s for 
 (racks mission, Gazebo: a pallet was placed 67 cm off its target in that time). Now, a
 robot with the priority is not paused for a weaker robot. A weaker robot that stands in its zone
 waits where it is, and a weaker robot whose Nav2 path leads into the zone of a robot that
-works there waits **before** the zone (`gate_paths`). **Waiting is the only reaction now**:
-a route around the zone (a keep-out area in the costmap of the waiting robot) is the next step.
-The same mechanism will serve a person: a person gets the first rule, the robots wait or
+works there waits **before** the zone (`gate_paths`). **Waiting is the default reaction.** If the
+robot is far enough from the zone, it first tries a route around the zone (a keep-out area in its
+costmaps, the next section). The same mechanism will serve a person: a person gets the first rule, the robots wait or
 (later) plan around the person.
 
 **Go around the zone, or wait (`reroute`).** A robot whose path leads into the zone of a robot that
@@ -258,7 +262,7 @@ placing a load, and blocked its retraction (the placement failed). A robot that 
 `reroute: false` (fleet.yaml) switches this off. In this warehouse the robots are usually nearer
 than 2.2 m when the conflict is detected, therefore most of them wait; the reroute is for longer
 distances (a bigger hall) and it is the way that the robots will go around a person later.
-Tested with taklit robots (`test_fleet_reroute.py`: a robot goes around and is never paused;
+Tested with fake robots (`test_fleet_reroute.py`: a robot goes around and is never paused;
 a robot that finds no route waits and goes on later). In Gazebo it was not triggered yet in the
 `racks_pick` runs (the distance limit), the fallback works.
 
@@ -268,8 +272,9 @@ aisle. A shorter deadlock timer does not help (tried: it made it worse), a robot
 in the aisle blocks, and a robot that only waits in the way of another robot blocks it. The
 robot that is in the way must **move out of the way**:
 
-* `ClearanceMap` (the static map, `maps/warehouse.yaml`): the distance from each cell to the nearest
-  wall, rack or column (OpenCV distance transform; unknown cells count as obstacles).
+* `ClearanceMap` (the static map of the world, `maps/warehouse*.yaml`, the launch argument `map`
+  gives it): the distance from each cell to the nearest wall, rack or column (OpenCV distance
+  transform; unknown cells count as obstacles).
 * `find_pullover`: a free place with at least 1.8 m of free space around it, at least 3.2 m
   from the pose and the path of the other robot (two robots with forks need about 3 m between their
   centres when they pass) and from its work zone, near the robot, and the straight way to it only
@@ -331,7 +336,7 @@ person-sized clusters (0.15 to 0.7 m) in its `scan_filtered` that the static map
 robots and the pallet places do not explain, and publishes them (`fleet/humans`). The
 coordinator keeps them for 1.5 s (`HumanTracker`). A person is always the priority
 (`guard_humans`): a robot whose position or path is within 2.5 m of a person stops (mission
-pause, conflict type `HUMAN`) and continues 2 s after the person is away; a robot without a task
+pause, conflict type `HUMAN`) and continues 1.5 s (`human_clear_time`) after the person is away; a robot without a task
 near a person pulls over away from them (`pull_over_from`). This is a layer above the safety of
 the robot (the collision monitor and the LiDAR stay the last protection).
 **A person and the robots: the robots get out of the way at once.** `HumanTracker` estimates the
@@ -540,8 +545,12 @@ last known pose is still occupied.
 
 ## Results
 
-All the values come from Gazebo runs. Only the test observers use ground truth. The last full
-suite (2026-10-29, last code) passed 489/489 tests.
+All the values come from Gazebo runs. Only the test observers use ground truth. The values of the
+tables below come from the full suite of 2026-10-29 (489 tests, all passed) unless a line says
+different. The latest full run is the one of 2026-12-07 (714 tests of the Gazebo suite). In that
+run all the Gazebo tests passed except `test_sim_fleet_conflicts`, which showed two problems
+(refer to "Conflicts" below). Both are solved. [testing.md](testing.md) has the details of both
+runs.
 
 **One forklift: baseline (791608e, no rear LiDAR) and updated version.** Same mission, same
 metrics observer (robot body against the map while Nav2 is active):
@@ -556,21 +565,21 @@ metrics observer (robot body against the map while Nav2 is active):
 | rear-safety stops | n/a | 0 |
 | placement error (A / B / C) | 5.5 / 3.4 / 5.4 cm | 4.1 / 5.5 / 4.2 cm |
 
-Last-suite `test_sim_mission` (updated): 3/3, 3.8 / 4.5 / 4.1 cm, home in 2.5 cm.
+`test_sim_mission` (suite of 2026-10-29, updated): 3/3, 3.8 / 4.5 / 4.1 cm, home in 2.5 cm.
 
-**Rear LiDAR (`test_sim_rear_safety`, 5/5).** 10.0 Hz, 181 rays, frame `rear_lidar_link`. In
+**Rear LiDAR (`test_sim_rear_safety`, 6 tests, suite of 2026-10-29).** 10.0 Hz, 181 rays, frame `rear_lidar_link`. In
 reverse toward an obstacle, the robot stopped after 0.57 m with a 0.43 m gap (STOP at 0.35 m).
 Forward motion was still possible. The reverse motion continued after the removal of the
 obstacle.
 
-**Two forklifts (`test_sim_fleet`, last suite).** MISSION_COMPLETE 3/3 in 378 s sim (631 s
+**Two forklifts (`test_sim_fleet`, suite of 2026-10-29).** MISSION_COMPLETE 3/3 in 378 s sim (631 s
 wall). forklift_1: BOX_A; forklift_2: BOX_C, then BOX_B. Each box had one owner at all times.
 0 conflicts (the allocation kept the robots apart), 0 robot-overlap samples. Ground truth:
 placements 4.7 / 5.3 / 5.2 cm, no load faster than 0.48 m/s (no teleport). The mission time is
 32 % less than with one forklift (378 s against 578 s sim). A manual run gave 387 s,
 1.9 / 6.6 / 2.2 cm.
 
-**Conflicts (`test_sim_fleet_conflicts`, last suite).**
+**Conflicts (`test_sim_fleet_conflicts`, suite of 2026-10-29).**
 * Rear to rear: the two rear LiDARs stopped their robots (STOP). The gap between the rear faces
   was 0.34 m. The rear values were 0.32 / 0.33 m.
 * Head-on on the center line of the hall: 3 HEAD_ON conflicts, each RESOLVED in 1 s (forklift_2
@@ -578,12 +587,20 @@ placements 4.7 / 5.3 / 5.2 cm, no load faster than 0.48 m/s (no teleport). The m
   outline includes the forks) during the positioning and the fleet run. Before the
   zone-clearing rule and the peer outlines, the same scenario had a livelock for more than
   10 min, and the robots possibly touched fork tip to fork tip.
+* Suite of 2026-12-07: this test found two problems. (1) The test outline of a robot was a box of
+  |y| <= 0.61 m over the whole length, and it reported contact when the robots passed 5 to 12 cm
+  from each other. The outline now comes from the real model (chassis, wheels, mast, fork tines);
+  after that, 0 overlap samples in 4 of 4 runs. (2) In 1 of 4 runs a head-on meeting at the east
+  end of the hall ended with forklift_1 not at home: it gave way and stood at the edge of the
+  home zone of forklift_2, where its tail covered the target pose (a cyclic wait of 34 s). The
+  rule `clear_destination` (`body_reach` 1.4 m, refer to "Make way") solved it: 6 of 6 runs pass,
+  5 of them in 23 s and one, with a pull over, in 41 s.
 
-**Fake-robot scenarios (`test_fleet_coordinator`, 7/7):** duplicate claim, robot loss with
+**Fake-robot scenarios (`test_fleet_coordinator`, 7 scenarios):** duplicate claim, robot loss with
 release and with HELD, ack timeout and benching, zone wait, path yield and resume, deadlock
 recovery, rear-blocked handling.
 
-**Home parking accuracy (last suite, ground truth against the fleet home poses):**
+**Home parking accuracy (suite of 2026-10-29, ground truth against the fleet home poses):**
 
 | | true pose against home | estimate of the robot against truth |
 |---|---|---|
@@ -612,8 +629,9 @@ fork contact.
 * The zones are circles around places. There are no lane graphs or aisle graphs. The warehouse
   is one open hall, so aisle reservations were not necessary. The path-conflict rules control
   the head-on meetings in the hall.
-* The robots do not see each other in their costmaps out of LiDAR range, and there is no
-  shared obstacle layer.
+* The robots do not see each other in their costmaps out of LiDAR range. The only shared
+  obstacle data are the outlines of the other robots (`fleet/peer_obstacles`, from the heartbeats)
+  and the keep-out areas of the coordinator. There is no shared obstacle map.
 * The recovery from HELD needs an operator. No automatic check of the load occurs.
 * AMCL in an area with few features (up to 10 cm / 7.7° estimate error measured) and the
   8 cm / 3.4° goal tolerance limit the home parking accuracy. A smaller tolerance alone cannot

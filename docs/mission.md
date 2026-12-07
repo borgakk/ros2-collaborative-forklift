@@ -2,7 +2,8 @@
 
 `forklift_task_manager` does the full autonomous mission. It identifies each box from its QR
 code, moves the box to the destination that the code gives, and then moves the robot back to
-home.
+home. The commands below start one robot with the default mission (`sim.launch.py`). For two
+robots and the other missions, refer to "Missions of the fleet launch" below.
 
 ```bash
 source scripts/env.sh && source install/setup.bash
@@ -30,7 +31,7 @@ Each mission writes a JSON record (states, results, QR tasks, deliveries, failur
 | Navigation | Nav2 | travel between staging poses; no task logic |
 
 The state machine does no I/O. Thus unit tests can simulate the results and check each
-transition and each recovery path (`test/test_mission_fsm.py`, 24 tests). This includes paths
+transition and each recovery path (`test/test_mission_fsm.py`, 27 tests). This includes paths
 that are difficult to cause in Gazebo.
 
 ## States
@@ -104,8 +105,31 @@ In each completed run:
 * The destinations came from the decoded QR payloads (BOX_A→SHELF_01, BOX_B→SHELF_03,
   BOX_C→SHELF_02).
 * Each box was level (tilt 0.0°) at z = 0.250 m on its platform.
-* The maximum box speed was 0.46 m/s (robot limit 0.4 m/s; no teleport).
+* The maximum box speed was 0.46 m/s (robot limit then 0.4 m/s; no teleport).
 * A pause during travel stopped the robot (0.000 m/s) in 4 s, and the resume continued the
   same leg.
 
-The JSON mission records are in `~/.ros/forklift_missions/`.
+The JSON mission records are in `~/.ros/forklift_missions/`. These runs used the Nav2 speed of
+0.4 m/s. The current speed is 0.8 m/s (refer to [navigation.md](navigation.md)).
+
+## Missions of the fleet launch
+
+`multi_sim.launch.py` starts one `mission_manager` for each robot (namespace `forklift_1`,
+`forklift_2`, for example `/forklift_1/mission/run`) and a fleet coordinator. With
+`start_mission:=true`, the coordinator starts the fleet mission. You can also send a goal to
+`/fleet/run` (`RunMission`). The record of each robot is in `~/.ros/forklift_missions/<namespace>/`.
+
+The argument `mission:=` selects the mission file in `forklift_task_manager/config`. The launch
+sets the environment variable `FORKLIFT_MISSION_FILE`.
+
+| `mission:=` | File | Content |
+|---|---|---|
+| `default` | `warehouse_mission.yaml` | the three boxes of this document |
+| `racks` | `warehouse_mission_racks.yaml` | three boxes to the two-level racks ([racks.md](racks.md)) |
+| `racks_pick`, `racks_east` | `warehouse_mission_racks_pick.yaml`, `warehouse_mission_racks_east.yaml` | pickup from a rack deck, east rack ([racks.md](racks.md)) |
+| `carry` | `warehouse_mission_carry.yaml` | two robots carry one big load ([two_robot_carry.md](two_robot_carry.md)) |
+
+The argument `world:=default|open|columns` selects the world and the map. The `carry` mission
+needs `world:=open` or `world:=columns` ([gazebo_setup.md](gazebo_setup.md)). In a joint carry,
+the failure code `PARTNER_FAILED` (the other robot failed) is a temporary failure: both robots
+try again together.

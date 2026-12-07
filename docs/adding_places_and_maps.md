@@ -62,7 +62,9 @@ Edit your own variant file (do not edit `warehouse_mission.yaml`: the other miss
 tests use it). Copy `warehouse_mission_racks_east.yaml`. A variant has `extends:
 warehouse_mission.yaml` and only the keys that change. **A key that you write replaces the same
 top-level key of the base file as a whole** (`read_mission_data` in `mission_config.py`):
-if you write `pickups:` you must list **all** the pickups that you want, the old ones too.
+if you write `pickups:` you must list **all** the pickups that you want, the old ones too. (The
+base file also has the places of the two-level racks, `PICK_RACK_*` and `RACK_*`: copy them if
+your mission needs them.)
 (`warehouse_mission_carry.yaml` does exactly this: it lists only its own places, the old shelves
 are not in that mission.) So copy the complete `pickups`, `destinations` and `boxes` blocks into
 your file and add your lines:
@@ -72,7 +74,7 @@ your file and add your lines:
 extends: warehouse_mission.yaml
 
 pickups:
-  PICK_01: {x: -3.0, y: -4.6, yaw: 1.5708}        # (all the old ones, copied)
+  PICK_01: {x: -3.0, y: -4.6, yaw: 1.5708}        # (the old ones that you need, copied)
   PICK_02: {x: 0.0,  y: -4.6, yaw: 1.5708}
   PICK_03: {x: 3.0,  y: -4.6, yaw: 1.5708}
   PICK_04: {x: 6.0,  y: -4.6, yaw: 1.5708}        # NEW
@@ -137,7 +139,7 @@ python3 src/forklift_simulation/scripts/generate_load_models.py
 It writes `src/forklift_simulation/models/qr_load_box_d/...` (commit the new files; the test
 `test_load_models` fails if they are not current). If you forget this step, the simulation
 stops at the start with
-`qr_load_box_d carries QR payload ... regenerate the load models` or `model missing`.
+`qr_load_box_d carries QR payload ... regenerate the load models` or `missing Gazebo model ...`.
 
 ### Step 3: the platform in the world
 
@@ -173,7 +175,7 @@ obstacle for the planner, and the LiDAR matching gets worse. Two ways:
   it; `src/forklift_simulation/scripts/make_open_world.py` (`make_map`) is a worked example:
   read it, copy it, change the rectangle. Do not draw by hand in an image program (the values and
   the PGM header must stay).
-* **Map the world again** (cleaner, 3 minutes): section 5, step 3.
+* **Map the world again** (cleaner, 3 minutes): section 5, step 2.
 
 Check: the outline of each wall and platform front must be within 10 cm of its world position.
 `docs/navigation.md` (section 1) says how this was checked.
@@ -342,7 +344,7 @@ Do not do these alone; the code has limits that are not in the yaml:
 | Message | Cause | Fix |
 |---|---|---|
 | `qr_load_x carries QR payload ... regenerate the load models` | the box or its destination changed, the model is old | `generate_load_models.py` (step 2) |
-| `... model missing` / the loads are not spawned | no model for the new box id | `generate_load_models.py` |
+| `missing Gazebo model ...` / the loads are not spawned | no model for the new box id | `generate_load_models.py` |
 | `boxes[i]: unknown destination` / `unknown pickup` | a typo in the mission file | fix the id |
 | `pickup PICK_x already holds another box` | two boxes at one pickup | one more pickup |
 | `world:=x: ... does not exist` | the world or map file has another name | `warehouse_<name>.sdf` and `warehouse_<name>.yaml` |

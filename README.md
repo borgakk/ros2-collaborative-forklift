@@ -52,8 +52,10 @@ LiDAR, IMU, wheel odometry):
 **[▶ Watch the full film (1 min 56 s, 1080p)](docs/media/forklift_fleet_film.mp4)**
 · **[▶ Multi-angle time-lapse (6x speed)](docs/media/multi_angle_timelapse.mp4)**
 
-The film shows one continuous run of the three-box mission. Eight synchronized Gazebo cameras
-recorded it (they have no collision and do not affect the robots). Result of that run:
+The film comes from the upstream project (it is in the first commit of this repository). It shows
+one continuous run of the three-box mission of that version, before our robot types, racks and
+joint carry. Eight synchronized Gazebo cameras recorded it (they have no collision and do not
+affect the robots). Result of that run:
 `MISSION_COMPLETE: delivered 3/3 (BOX_A, BOX_B, BOX_C) in 382 s; 0 conflicts`.
 
 ## Results
@@ -63,8 +65,8 @@ result, never by the robots.
 
 | | Result |
 |---|---|
-| Three-box mission, one forklift | 3/3 delivered in 578 s (simulation time) |
-| Three-box mission, two forklifts | 3/3 delivered in 378 s, 32 % faster; placement error 4.7 / 5.3 / 5.2 cm; 0 overlaps |
+| Three-box mission, one standard forklift | 3/3 delivered in 578 s (simulation time) |
+| Three-box mission, two standard forklifts | 3/3 delivered in 378 s, 32 % faster; placement error 4.7 / 5.3 / 5.2 cm; 0 overlaps |
 | Same mission, faster handling and the two robot types | 3/3 delivered in about 120 s (two clean runs: 127 s and 117 s) |
 | Head-on conflict test | 3 conflicts, each solved in less than 1 s |
 | Joint carry (`mission:=carry`) | 5 of 6 regression runs pass, 149 to 236 s; each load within 3.6 cm and 1.7° of its target while a person walks in the hall |
@@ -112,7 +114,7 @@ scripts/stop_sim.sh                   # stop every simulation process
 
 | Argument | Values |
 |---|---|
-| `mission:=` | `default` (3 boxes to the shelves), `racks` (3 boxes to the two-level racks), `carry` (the joint carry), or the path of a mission file |
+| `mission:=` | `default` (3 boxes to the shelves), `racks` (3 boxes to the two-level racks), `carry` (the joint carry), the name of another variant `warehouse_mission_<name>.yaml` (for example `racks_east`), or the path of a mission file |
 | `world:=` | `default` (the warehouse with two columns), `open` (no columns, wide places for the big load), `columns` (the same, the columns 5 m apart), or the name of your own `worlds/warehouse_<name>.sdf` |
 | `gui:=true`, `rviz:=true` | the Gazebo window and RViz |
 | `start_mission:=true` | start the fleet mission when the robots are ready; without it send the goal yourself |
@@ -130,7 +132,7 @@ More commands (mapping, teleop, single skills, one forklift only, e-stop):
 ### Check that nothing broke
 
 ```bash
-colcon test && colcon test-result --verbose              # unit and mock tests (no GPU needed)
+colcon test --cmake-args -DFORKLIFT_SIM_TESTS=OFF && colcon test-result --verbose   # unit and mock tests (no GPU needed)
 python3 scripts/regress.py --mission carry --world open --runs 5    # a mission, many runs
 ```
 
@@ -188,7 +190,9 @@ Read [docs/architecture.md](docs/architecture.md) for the layers and the topic c
 ```
 ├── docs/                      design documents; media/ has the film and the time-lapse
 ├── scripts/                   env.sh, check_env.sh, stop_sim.sh, regress.py (regression check),
-│                              run_experiments.py, person_test.py, loc_error.py, map builder
+│                              run_experiments.py, summarize_experiments.py, build_map.py (map
+│                              builder), person_test.py, person_walker.py, load_truth.py,
+│                              loc_error.py
 ├── src/
 │   ├── forklift_interfaces/   messages, services, actions
 │   ├── forklift_description/  parametric xacro, ros2_control block, robot types
@@ -199,7 +203,7 @@ Read [docs/architecture.md](docs/architecture.md) for the layers and the topic c
 │   ├── forklift_navigation/   Nav2, AMCL and SLAM configuration, saved maps, footprint manager, scan self-filter
 │   ├── forklift_task_manager/ mission files, mission state machine, joint carry (leader and follower)
 │   ├── forklift_fleet/        fleet coordinator, task registry, allocator, conflicts, people layer, fleet agent
-│   ├── forklift_bringup/      sim.launch.py, multi_sim.launch.py, robot.launch.py, mock.launch.py
+│   ├── forklift_bringup/      sim, multi_sim, robot, sandbox and mock launch files
 │   └── forklift_test/         mock and Gazebo integration tests, regression rules
 └── .github/workflows/         CI (build and tests without a simulator)
 ```

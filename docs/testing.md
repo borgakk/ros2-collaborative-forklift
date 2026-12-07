@@ -3,7 +3,7 @@
 ```bash
 source scripts/env.sh
 colcon build --symlink-install
-colcon test && colcon test-result --verbose          # all tiers (~100 min with Gazebo)
+colcon test && colcon test-result --verbose          # all tiers (about 30 min with Gazebo)
 colcon test --cmake-args -DFORKLIFT_SIM_TESTS=OFF   # skip Gazebo (CI)
 # one Gazebo test, with its own ROS domain and Gazebo partition:
 cd build/forklift_test && ctest -R test_sim_mission --output-on-failure
@@ -63,24 +63,26 @@ below; the second one is solved and the test passes 6 of 6 runs after the change
   [gazebo_setup.md](gazebo_setup.md)). After the change, the fleet, conflict and mission tests
   pass.
 
-## Latest results (2026-10-29, multi-forklift version, last code)
+## Values of the full run of 2026-12-07
 
-One full run, `colcon test` on a clean build: **489 tests, 0 failures, 0 errors.**
+The measured values of the full suite above (one run, ground truth only for the measurement):
 
 | Test | Result | Main values |
 |---|---|---|
-| Unit + lint + guard (all packages) | PASS | includes rear-safety logic (11), fleet registry / allocator / conflicts / peer outline (33) |
-| `test_mock_control`, `test_mission_manager_node`, EKF, QR node | PASS | |
+| Unit + lint + guard (all packages) | PASS | 776 tests with the mock tests, 0 failures |
 | `test_fleet_coordinator` (7 fake-robot scenarios) | PASS | claims, robot loss, ack timeout, zones, path yield, deadlock, rear-blocked |
-| `test_sim_sensors_tf` (14) | PASS | lift held at 0.02 m |
-| `test_sim_motion` (8) | PASS | |
-| `test_sim_perception` (5) | PASS | |
-| `test_sim_navigation` (8) | PASS | localization median 3.9 cm / maximum 8.2 cm, yaw maximum 0.90° (741 samples) |
-| `test_sim_pickup_place` (12) | PASS | transport drift ≤ 1.4 cm; placed 3.7 cm from SHELF_01 (ground truth) |
+| `test_sim_sensors_tf` | PASS | rates, frame ids and TF of the front and the rear LiDAR |
+| `test_sim_perception` (5) | PASS | 29 to 30 detections for each box, position error median 1 to 5 mm, yaw error median 0.3 to 1.1° |
+| `test_sim_navigation` (8) | PASS | localization median 4.3 cm / maximum 10.5 cm, yaw maximum 1.25° (481 samples); staging errors 2.0 to 8.9 cm |
+| `test_sim_pickup_place` (12) | PASS | transport drift ≤ 1.7 cm; placed 2.7 cm from SHELF_01 (ground truth) |
 | `test_sim_rear_safety` (6) | PASS | rear scan 10.0 Hz, 181 rays; reverse stopped with a 0.43 m gap (STOP 0.35 m) |
-| `test_sim_mission` (5) | PASS | 3/3: 3.8 / 4.5 / 4.1 cm; home in 2.5 cm |
-| `test_sim_fleet` (5) | PASS | 2 robots, 3/3 in 378 s sim; 4.7 / 5.3 / 5.2 cm; one owner for each box; 0 overlap; home 3.0 cm / 2.4° and 7.6 cm / 2.6° |
-| `test_sim_fleet_conflicts` (3) | PASS | rear-to-rear gap 0.34 m, the two robots STOP; head-on: 3 HEAD_ON conflicts solved in ≤ 1 s, the two robots at home, 0 overlap |
+| `test_sim_mission` (5) | PASS | 3/3: 4.6 / 3.4 / 1.6 cm from the target |
+| `test_sim_fleet` (5) | PASS | 2 robots, 3/3 in 116 s sim; 1.2 / 4.9 / 1.9 cm; 0 overlap |
+| `test_sim_fleet_conflicts` (3) | PASS after the changes above | rear-to-rear gap 0.34 m, the two robots STOP; head-on test: the two robots at home, 0 overlap (6 of 6 runs) |
+
+The older values (2026-10-29, the first multi-forklift version with two standard robots; 489
+tests) are in the history of this file. The pages of the design (`navigation.md`, `mission.md`,
+`load_handling.md`) keep the measurements of their time and say so.
 
 The Gazebo tests use the ROS domains 111–122. The ground-truth overlap check of the fleet tests
 includes the body, the rear LiDAR housing and the fork tines.

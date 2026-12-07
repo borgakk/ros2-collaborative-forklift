@@ -14,12 +14,14 @@ x =        -5.2      -3.0    0.0    3.0     5.2
 
 ## Geometry (`warehouse.sdf`, model `north_racks`)
 
+The worlds `warehouse_open.sdf` and `warehouse_columns.sdf` have the same racks.
+
 | Part | Size | Why |
 |---|---|---|
 | Bay | 1.4 m wide (x), 1.2 m deep (y, 4.8 to 6.0) | the pallet is 0.8 x 0.8 m: 0.3 m free on each side and 0.3 m behind it |
 | Lower deck | solid block, top at **0.30 m** | the Mecanum robot (lift 0.45 m) needs a fork top of 0.30 + 0.12 = 0.42 m |
 | Upper deck | slab, top at **1.30 m** | clearance above a load on the lower deck: 1.25 − 1.00 = 0.25 m. The high-lift robot (2.0 m) needs 1.42 m |
-| Posts | four, 0.08 m, 2.0 m high | at the corners (the gap between the front posts is 1.3 m) |
+| Posts | four, 0.08 m, 2.0 m high | at the corners (the gap between the front posts is 1.24 m) |
 
 The front of the upper deck is flush with the lower block. The 2D LiDAR (0.12 m) sees that face
 for both levels, thus the face check of the placement is the same as for `SHELF_01..03`. The load
@@ -60,7 +62,7 @@ ros2 launch forklift_bringup multi_sim.launch.py mission:=racks start_mission:=t
 environment variable `FORKLIFT_MISSION_FILE`, which `default_mission_path()` reads (all nodes of
 the launch use it). The QR payload of a box contains its destination, thus the variant has its own
 box ids and its own Gazebo load models (`qr_load_box_d..f`, made by
-`scripts/generate_load_models.py`, which now covers all variants).
+`src/forklift_simulation/scripts/generate_load_models.py`, which now covers all variants).
 
 ## The camera and the upper deck
 
@@ -135,7 +137,9 @@ What changes in the pickup skill when the box is on a deck (`pickup_heights()`):
 
 `maps/warehouse.pgm` was made by SLAM before the racks existed. The outline of both racks (front
 face and sides, inside unknown like the shelves) is drawn into the image. Run
-`scripts/build_map.py` to replace it with a scan of the real world.
+`scripts/build_map.py` to replace it with a scan of the real world. The maps
+`warehouse_open.pgm` and `warehouse_columns.pgm` come from `warehouse.pgm`
+(`src/forklift_simulation/scripts/make_open_world.py`) and have the same rack outlines.
 
 ## Results (Gazebo, 2026-11-28, three runs, ground truth of the simulator)
 

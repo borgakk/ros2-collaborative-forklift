@@ -15,11 +15,15 @@ python3 scripts/run_experiments.py --mission default --runs 3 --out ~/results/ba
 
 | Option | Meaning |
 |---|---|
-| `--mission` | `default`, `racks`, `racks_pick` (the variants of `forklift_task_manager/config`), or a path to a mission file |
+| `--mission` | `default`, `racks`, `racks_pick`, `racks_east` (the variants `warehouse_mission_<name>.yaml` of `forklift_task_manager/config`), or a path to a mission file |
 | `--runs` | number of runs (default 3) |
 | `--timeout` | s of wall time for one run (default 600); a run that does not finish is a `TIMEOUT` row |
 | `--out` | output directory (default `~/.ros/forklift_experiments/<time>_<mission>`) |
 | `--gui` | show the Gazebo window |
+| `--robots` | the robot ids for the distance and idle time (default `forklift_1 forklift_2`) |
+
+The script has no `--world` option: every run uses the default world. The mission `carry` needs
+`world:=open`. Use `scripts/regress.py` for it (`docs/testing.md`).
 
 Each run: stops a running simulation, starts `multi_sim.launch.py mission:=<mission>
 start_mission:=true` (headless), waits for the record of the fleet coordinator
@@ -30,7 +34,7 @@ are written after each run: if you stop the script, the results of the finished 
 
 ## Output
 
-* `runs.csv`: one row for each run: `final_state`, `duration_s` (mission time in simulation
+* `runs.csv`: one row for each run: `mission`, `final_state`, `duration_s` (mission time in simulation
   time), `delivered` of `tasks`, `conflicts`, `wall_s` (real time), `failure`.
 * `tasks.csv`: one row for each box and run: robot, `assigned_s`, `picked_s`, `delivered_s`,
   `duration_s`, `attempts`, and the **ground truth error** of the delivered box against its

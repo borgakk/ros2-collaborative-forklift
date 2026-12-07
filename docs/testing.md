@@ -35,6 +35,23 @@ experiments, guard) 26: all pass. The Gazebo tests (`test_sim_*`) were not run a
 version; the joint carry is checked with `scripts/regress.py` instead (see `two_robot_carry.md`).
 The results below are from the multi-forklift version of 2026-10-29.
 
+## Full suite on 2026-12-07 (after the joint-carry work)
+
+`colcon test` of `forklift_test` with the Gazebo tests: 21 test files in about 30 min, **714 tests,
+20 files pass**. All Gazebo tests pass except `test_sim_fleet_conflicts`:
+
+* **Body overlap (solved in the test).** The test outline of a robot was a box of |y| <= 0.61 m over
+  the whole length. The chassis is 0.64 m wide, so a robot that passed 5 to 12 cm from the other one
+  was reported as touching (3 of 4 runs). The outline now comes from the model (chassis, wheels,
+  mast, fork tines). After that: 0 overlap samples in 4 of 4 runs.
+* **Head-on at the east end of the hall (open).** In 1 of 4 runs the two robots needed 34 s to leave
+  the cyclic wait (forklift_1 stood in the home zone of forklift_2). The mission then ended after 90 s
+  and forklift_1 was not at home. 3 of 4 runs pass (mission 23 s). The wait is a design value of the
+  deadlock recovery, so the test is not stable yet.
+* **Shutdown crash (open).** In 2 of the earlier runs `parameter_bridge` (code -11) or
+  `lifecycle_starter` (code 1) ended with an error while Gazebo stopped, after the test body had
+  passed. The 4 last runs did not show it.
+
 ## Latest results (2026-10-29, multi-forklift version, last code)
 
 One full run, `colcon test` on a clean build: **489 tests, 0 failures, 0 errors.**

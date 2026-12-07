@@ -132,7 +132,14 @@ def supervise(node, names, clients, request_timeout, period, bring_up_timeout):
     while rclpy.ok():
         end = time.monotonic() + period
         while time.monotonic() < end:
-            rclpy.spin_once(node, timeout_sec=0.1)
+            try:
+                rclpy.spin_once(node, timeout_sec=0.1)
+            except (RuntimeError, TypeError) as exc:
+                # rclpy cannot convert a message (it happens when the launch stops the node):
+                # discard it, and leave the loop if ROS stops
+                if not rclpy.ok():
+                    return
+                log.error(f'dropped a message that could not be taken: {exc}')
         for name in names:
             get_state = clients[name][0]
             if not get_state.service_is_ready():

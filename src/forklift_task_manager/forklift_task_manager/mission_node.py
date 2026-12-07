@@ -917,11 +917,13 @@ def main(args=None):
     node = MissionManager()
     try:
         # Some messages cause an rclpy error. This occurred in the two-robot graph:
-        # 'Unable to convert call argument'. Discard the message and continue.
+        # 'Unable to convert call argument' (RuntimeError). The feedback of an action client can
+        # give 'Unable to convert function return value' (TypeError), also while the launch
+        # stops the node. Discard the message and continue.
         while rclpy.ok():
             try:
                 rclpy.spin_once(node, timeout_sec=0.1)
-            except RuntimeError as exc:
+            except (RuntimeError, TypeError) as exc:
                 if not rclpy.ok():
                     break                   # the node stops
                 node.get_logger().error(f'dropped a message that could not be taken: {exc}')

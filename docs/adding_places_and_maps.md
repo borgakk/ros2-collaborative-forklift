@@ -274,6 +274,56 @@ If a file is missing you get: `world:=big: ... does not exist` with the path tha
 | Zones around the places | automatic from the mission file (`zone_radius: 2.0` m) | none |
 | Costmaps | the global costmap takes the size of the map image | none |
 
+### Worked example: the big hall (`world:=big`)
+
+`src/forklift_simulation/scripts/make_big_world.py` makes a warehouse of 30 x 32 m **by script**:
+`worlds/warehouse_big.sdf`, `maps/warehouse_big.pgm/.yaml` and
+`config/warehouse_mission_big.yaml` (all places of the hall). From the north to the south:
+
+| Part | What | Places |
+|---|---|---|
+| E | wall rack (face to the south) along the whole wall; the wide middle bay (x = 0, 3.6 m between the posts) is for the joint load, lower deck | E1..E8, SHELF_BIG_W/E |
+| aisle 2 | 6.5 m between the rack faces | |
+| D / C | island rack 2: two racks back to back, 6 bays, middle gap 8.2 m | D1..D6, C1..C6 |
+| aisle 1 | 6.5 m | |
+| B / A | island rack 1: the same | B1..B6, A1..A6 |
+| open floor | the homes of `fleet.yaml`, (-6, 0) and (5, 0) | |
+| dock | floor lanes of the incoming pallets (west), the wide lane (x = 0), ramps of 0.25 m (east); doors and trucks (visual only) | IN_1..4, PICK_BIG_W/E, OUT_1..4 |
+
+Each rack bay has two decks (`_LOW` 0.30 m, `_HIGH` 1.30 m: only the high-lift robot); the pickup
+at a deck is `PICK_<name>`. The distances that the robots use are the ones of the normal hall
+(the load 0.5 m behind the face, 3 m between the places of a row, 1.7 m of free floor around
+each staging pose), so the robot code does not change. Two things are new and not yet tested in
+a full run: **aisles with racks on both sides** (6.5 m; the staging poses of the two faces of an
+aisle are 2.3 m apart), the joint load on a rack deck between posts (0.65 m from each post) and a
+hall this large (longer missions).
+
+```bash
+python3 src/forklift_simulation/scripts/make_big_world.py          # after a change of the script
+ros2 launch forklift_bringup multi_sim.launch.py world:=big mission:=big start_mission:=true
+python3 scripts/regress.py --mission big --world big --runs 5 --timeout 900
+```
+
+| Mission | Boxes |
+|---|---|
+| `big` | 4 incoming pallets: dock lanes to the racks (C5_HIGH: high-lift robot only) |
+| `big_out` | 4 outgoing pallets: rack decks to the ramps (B6_HIGH: high-lift robot only) |
+| `big_carry` | the 2.4 m joint load: wide dock lane, through both middle gaps, to the middle bay of the wall rack (0.30 m) |
+
+* The map is **drawn** from the shapes of the world (outlines occupied, inside unknown, as in the
+  SLAM maps). To replace it with a scan: start the mapping bringup with the big world and run
+  `scripts/build_map.py --world big -o src/forklift_navigation/maps/warehouse_big`. Then
+  `make_big_world.py --check` fails, because the map is not the drawn one any more: remove the
+  map from `build()` of the script if you keep the scan.
+* Do not edit `warehouse_mission_big.yaml`: change the script. The `big_out` and `big_carry`
+  files are written by hand (only boxes).
+* There are about 30 ceiling lights (for the QR labels on all rack faces). On a small GPU, use
+  `gui:=false`.
+* `test_big_world.py` (package `forklift_simulation`) checks without a simulator: a deck with the
+  face and the height of the mission at each deck place, a marking at each floor pickup, the
+  faces in the map, free floor at the floor pickups, 1.7 m of turning space at each staging pose
+  and home, 3 m between the places of a row, the 8.2 m middle gaps and the 6.5 m aisles.
+
 ## 6. Where there must be free space (rules of thumb that the code uses)
 
 These come from `fleet.yaml`, `nav2_params.yaml` and the robot size (the forks are 1.45 m long, a

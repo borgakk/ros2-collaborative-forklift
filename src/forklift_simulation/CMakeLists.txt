@@ -21,6 +21,9 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_load_models test/test_load_models.py
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     TIMEOUT 120)
+  ament_add_pytest_test(test_big_world test/test_big_world.py
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    TIMEOUT 120)
 endif()
 
 ament_package()

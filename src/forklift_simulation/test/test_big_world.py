@@ -195,3 +195,44 @@ def test_the_two_aisles_are_6_5_m_between_the_rack_faces():
     i1, i2, wall = span('island_1'), span('island_2'), span('wall_rack')
     assert i2[0] - i1[1] == pytest.approx(6.5)
     assert wall[0] - i2[1] == pytest.approx(6.5)
+
+
+STOCK_RACKS = boxes('collision', ('stock_racks',))
+STOCK_FLOOR = boxes('collision', ('stock_floor',))
+
+
+def test_the_hall_has_stock_on_the_racks_and_on_the_floor():
+    assert len(STOCK_RACKS) >= 30, 'the racks look empty'
+    assert len(STOCK_FLOOR) >= 10
+
+
+@pytest.mark.parametrize('mission', MISSIONS)
+def test_no_stock_stands_on_a_deck_or_a_floor_place_of_a_mission(mission):
+    m = MISSIONS[mission]
+    used = {m.box(i).pickup for i in m.box_ids} | {m.box(i).destination for i in m.box_ids}
+    for name, p, height, _ in deck_places(m):
+        if name not in used:
+            continue
+        for b in STOCK_RACKS:
+            bottom = b[3] - b[6] / 2
+            assert not (abs(p.x - b[1]) < PALLET_HALF * 2 and abs(p.y - b[2]) < PALLET_HALF * 2
+                        and abs(bottom - height) < 0.01), f'{name}: stock on its deck ({b[0]})'
+    for name, p in m.pickups.items():
+        if name in used and m.pickup_surface_height(name) == 0.0:
+            for b in STOCK_FLOOR:
+                assert math.hypot(p.x - b[1], p.y - b[2]) > 1.5, f'{name}: stock at {b[0]}'
+
+
+def test_the_cargo_stays_under_the_next_deck_and_inside_the_rack():
+    for name, x, y, z, sx, sy, sz in STOCK_RACKS:
+        bottom, top = z - sz / 2, z + sz / 2
+        assert top - bottom <= 1.0, f'{name}: {top - bottom:.2f} m is too high'
+        limit = 1.275 if bottom < 1.0 else 2.2          # under the upper deck / the top plate
+        assert top <= limit, f'{name}: top at {top:.2f} m'
+        assert sx <= 0.81 and sy <= 0.81, f'{name}: wider than a pallet'
+
+
+def test_the_stacks_on_the_floor_are_obstacles_in_the_map():
+    for name, x, y, *_ in STOCK_FLOOR:
+        row, col = cell(x, y)
+        assert IMG[row, col] != 254, f'{name}: free floor in the map at ({x}, {y})'

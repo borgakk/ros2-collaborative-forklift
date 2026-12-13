@@ -21,6 +21,12 @@ The distances that the robots use are the ones of the normal hall: the load is 0
 face of its rack or platform, the places of a row are 3.0 m (or more) apart, and each staging
 pose has 1.7 m of free floor around it. The robot code does not change.
 
+Stock: most free rack decks hold a pallet with cartons, crates or wrapped goods (no QR labels:
+the perception ignores them), and a few stacks stand on the floor at the side walls. The stock
+is the same at each run of the script (a seed for each deck). It never stands on a deck or a
+floor lane of any mission (the pickups and the destinations of all warehouse_mission_big*.yaml
+files are kept free: add a mission, run the script again).
+
 The place names: A1..A6, B1..B6, C1..C6, D1..D6 (west to east) and E1..E8, each with _LOW and
 _HIGH (a destination, and PICK_<name> for a pickup at the same deck); IN_1..IN_4 (incoming lanes,
 pickups), OUT_1..OUT_4 (ramps, destinations), PICK_BIG_W/E (wide dock lane) and SHELF_BIG_W/E
@@ -41,6 +47,8 @@ obstacles occupied, the inside of an obstacle unknown, the floor free). A scan o
 
 import argparse
 import pathlib
+import random
+import re
 import sys
 
 import cv2
@@ -69,6 +77,19 @@ PLATFORM = (1.2, 1.0, 0.25)  # x, y, z of a ramp: as the storage platforms of wa
 HOMES = ((-6.0, 0.0), (5.0, 0.0))   # fleet.yaml (the same for all worlds)
 RES = 0.05                  # m per pixel of the map
 MARGIN = 0.05               # m of the image outside the inside face of each wall
+
+
+STOCK_SEED = 7
+STOCK_FILL = 0.75           # share of the free rack decks (one deck of one bay) with a pallet
+PALLET = 0.8                # m: the pallet of the loads of the missions
+PALLET_H = 0.15             # m: stringers and deck of a pallet
+# Heights of the cargo: below the next deck (1.0 m free over the lower deck) and below the
+# top plate of the rack (2.2 m).
+CARGO_MAX = {'LOW': 0.8, 'HIGH': 0.7}
+# Pallets on the floor at the side walls (x = -14.5 and 14.5), in the clear space beside the
+# aisles and the open floor: far from every staging pose (the tests check the turning space).
+FLOOR_STOCK_Y = (-1.4, -0.2, 1.0, 2.2, 10.0, 11.2, 18.0, 19.2)
+FLOOR_STOCK_X = (X_MIN + 0.5, X_MAX - 0.5)
 
 
 class Row:
@@ -110,6 +131,19 @@ YELLOW = '<material><ambient>0.7 0.6 0.0 1</ambient><diffuse>0.9 0.8 0.1 1</diff
 GREEN = '<material><ambient>0.1 0.5 0.1 1</ambient><diffuse>0.15 0.6 0.15 1</diffuse></material>'
 WHITE = '<material><ambient>0.8 0.8 0.8 1</ambient><diffuse>0.9 0.9 0.9 1</diffuse></material>'
 RED = '<material><ambient>0.5 0.08 0.08 1</ambient><diffuse>0.7 0.1 0.1 1</diffuse></material>'
+WOOD = ('<material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse>'
+        '</material>')
+
+
+def colour(r, g, b):
+    return f'<material><ambient>{r} {g} {b} 1</ambient><diffuse>{r} {g} {b} 1</diffuse></material>'
+
+
+# (weight, cargo colour, colour of the seams): cardboard in three browns, wrapped goods, crates
+CARGO = ((5, (0.72, 0.56, 0.36), (0.5, 0.38, 0.22)), (3, (0.66, 0.5, 0.31), (0.46, 0.34, 0.2)),
+         (3, (0.8, 0.66, 0.44), (0.58, 0.46, 0.28)), (3, (0.86, 0.88, 0.9), (0.62, 0.64, 0.68)),
+         (2, (0.12, 0.3, 0.65), (0.07, 0.18, 0.4)), (1, (0.18, 0.5, 0.25), (0.1, 0.3, 0.15)),
+         (1, (0.75, 0.3, 0.1), (0.5, 0.2, 0.06)), (1, (0.35, 0.38, 0.4), (0.2, 0.22, 0.24)))
 
 
 def num(v):
@@ -179,6 +213,92 @@ def racks():
     return out
 
 
+def solid(name, x, y, z, sx, sy, sz):
+    """Return a collision box without a visual."""
+    return (f'        <collision name="{name}"><pose>{num(x)} {num(y)} {num(z)} 0 0 0</pose>'
+            f'<geometry><box><size>{num(sx)} {num(sy)} {num(sz)}</size></box></geometry>'
+            '</collision>')
+
+
+def pallet_stack(name, x, y, z, rng, cargo_max, levels=1):
+    """
+    Return the parts of a pallet with cargo, its deck surface at z (no QR label).
+
+    One collision box covers the pallet and the cargo. `levels` pallets on top of each other.
+    """
+    parts, top = [], 0.0
+    for level in range(levels):
+        z0 = z + top
+        _, rgb, seam = rng.choices(CARGO, weights=[c[0] for c in CARGO])[0]
+        h = round(rng.uniform(0.35, cargo_max), 2)
+        w, d = round(rng.uniform(0.66, 0.76), 2), round(rng.uniform(0.66, 0.76), 2)
+        n = f'{name}_{level}'
+        # the stringers run along y: the fork pockets open to the aisle (the faces look to the
+        # north or south), as the pallets of the missions that the robots carry
+        parts += [box(f'{n}_stringer_{k}', x + off, y, z0 + 0.06, 0.1, PALLET, 0.12, WOOD, False)
+                  for k, off in enumerate((-0.35, 0.0, 0.35))]
+        parts.append(box(f'{n}_deck', x, y, z0 + 0.135, PALLET, PALLET, 0.03, WOOD, False))
+        parts.append(box(f'{n}_cargo', x, y, z0 + PALLET_H + h / 2, w, d, h,
+                         colour(*rgb), False))
+        parts.append(box(f'{n}_seam', x, y, z0 + PALLET_H + h / 2, w + 0.006, d + 0.006, 0.012,
+                         colour(*seam), False))
+        parts.append(solid(f'{n}_solid', x, y, z0 + (PALLET_H + h) / 2, PALLET, PALLET,
+                           PALLET_H + h))
+        top += PALLET_H + h
+    return parts
+
+
+def mission_places():
+    """Return the names of the rack decks that any mission of the big hall uses (kept free)."""
+    names = set()
+    config = SRC / 'forklift_task_manager' / 'config'
+    for path in sorted(config.glob('warehouse_mission_big_*.yaml')):
+        for found in re.finditer(r'(?:pickup|destination):\s*(\w+)', path.read_text()):
+            names.add(found.group(1).removeprefix('PICK_'))
+    for _, lane, destination in IN_BOXES:
+        names.update((lane, destination))
+    return names
+
+
+def stock_racks():
+    """Pallets with cargo on the free decks of the racks (a seed for each deck)."""
+    keep = mission_places()
+    parts = []
+    for row in ROWS:
+        for i, x in enumerate(row.xs):
+            for level, height in (('LOW', LOW), ('HIGH', HIGH)):
+                name = f'{row.tag}{i + 1}_{level}'
+                rng = random.Random(f'{STOCK_SEED}-{name}')
+                fill = rng.random() < STOCK_FILL
+                jitter = (rng.uniform(-0.03, 0.03), rng.uniform(-0.03, 0.03))
+                if fill and name not in keep:
+                    parts += pallet_stack(name, x + jitter[0], row.load_y + jitter[1], height,
+                                          rng, CARGO_MAX[level])
+    return parts
+
+
+def floor_stock_places():
+    """Return (name, x, y) of the pallet stacks on the floor."""
+    return [(f'floor_{"we"[ix]}_{num(y)}', x, y)
+            for ix, x in enumerate(FLOOR_STOCK_X) for y in FLOOR_STOCK_Y]
+
+
+def stock_floor():
+    parts = []
+    for name, x, y in floor_stock_places():
+        rng = random.Random(f'{STOCK_SEED}-{name}')
+        parts += pallet_stack(name, x, y, 0.0, rng, 0.7, levels=rng.choice((1, 2)))
+    return parts
+
+
+def stock_models():
+    return (model('stock_racks', stock_racks(),
+                  'Stock on the racks: pallets with cartons and crates, no QR labels; the decks '
+                  'of all missions stay free')
+            + model('stock_floor', stock_floor(),
+                    'Stock on the floor at the side walls (in the map as obstacles)'))
+
+
 def lights():
     """Ceiling lights over the dock, in front of island 1 and over the two aisles."""
     rows = (('dock', Y_MIN + 4.0), ('front', ISLAND_1[0] - 2.2),
@@ -216,7 +336,7 @@ def floor_model():
         '    <!-- ============================== Floor ============================== -->\n'
         '    <model name="floor">\n      <static>true</static>\n      <link name="link">\n'
         f'        <collision name="collision">\n          {plane}\n'
-        '          <surface><friction><ode><mu>1.0</mu><mu2>1.0</mu2></ode></friction></surface>\n'
+        '          <surface><friction><ode><mu>1.2</mu><mu2>1.2</mu2></ode></friction></surface>\n'
         f'        </collision>\n        <visual name="visual">\n          {plane}\n'
         '          <material><ambient>0.45 0.45 0.47 1</ambient><diffuse>0.55 0.55 0.57 1'
         '</diffuse></material>\n        </visual>\n'
@@ -261,7 +381,7 @@ def make_world(base_text):
               'and rack aisles). Do not edit it: change the script and run it again. -->\n')
     body = ('    <!-- Ceiling lights over the dock, in front of island 1 and over the aisles. '
             'They light the QR labels.-->\n' + lights() + '\n' + floor_model() + walls_model()
-            + ''.join(racks()) + trucks_model() + '  </world>\n</sdf>\n')
+            + ''.join(racks()) + stock_models() + trucks_model() + '  </world>\n</sdf>\n')
     return header + sdf_head + body
 
 
@@ -323,6 +443,8 @@ def footprints():
     for y0, y1 in (ISLAND_1, ISLAND_2):
         shapes += [rect(x0, x1, y0, y1) for x0, x1 in spans(ISLAND_X)]
     shapes.append(rect(*WALL_RACK_ENDS, Y_MAX - RACK_DEPTH, Y_MAX))
+    shapes += [rect(x - PALLET / 2, x + PALLET / 2, y - PALLET / 2, y + PALLET / 2)
+               for _, x, y in floor_stock_places()]
     sx, sy, _ = PLATFORM
     shapes += [rect(x - sx / 2, x + sx / 2, DOCK_OUT_LOAD_Y - sy / 2, DOCK_OUT_LOAD_Y + sy / 2)
                for x in DOCK_OUT_X]

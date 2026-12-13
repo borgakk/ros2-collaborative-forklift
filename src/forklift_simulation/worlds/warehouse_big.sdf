@@ -235,7 +235,7 @@
       <link name="link">
         <collision name="collision">
           <geometry><plane><normal>0 0 1</normal><size>80 80</size></plane></geometry>
-          <surface><friction><ode><mu>1.0</mu><mu2>1.0</mu2></ode></friction></surface>
+          <surface><friction><ode><mu>1.2</mu><mu2>1.2</mu2></ode></friction></surface>
         </collision>
         <visual name="visual">
           <geometry><plane><normal>0 0 1</normal><size>80 80</size></plane></geometry>
@@ -523,6 +523,943 @@
         <collision name="ramp_4"><pose>12.6 -6.3 0.125 0 0 0</pose><geometry><box><size>1.2 1.0 0.25</size></box></geometry></collision>
         <visual name="ramp_4_v"><pose>12.6 -6.3 0.125 0 0 0</pose><geometry><box><size>1.2 1.0 0.25</size></box></geometry>
           <material><ambient>0.1 0.25 0.6 1</ambient><diffuse>0.15 0.3 0.75 1</diffuse></material></visual>
+      </link>
+    </model>
+
+    <!-- Stock on the racks: pallets with cartons and crates, no QR labels; the decks of all missions stay free -->
+    <model name="stock_racks">
+      <static>true</static>
+      <link name="link">
+        <visual name="A1_LOW_0_stringer_0_v"><pose>-11.3275 6.586 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="A1_LOW_0_stringer_1_v"><pose>-10.9775 6.586 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="A1_LOW_0_stringer_2_v"><pose>-10.6275 6.586 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="A1_LOW_0_deck_v"><pose>-10.9775 6.586 0.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="A1_LOW_0_cargo_v"><pose>-10.9775 6.586 0.685 0 0 0</pose><geometry><box><size>0.69 0.71 0.47</size></box></geometry>
+          <material><ambient>0.72 0.56 0.36 1</ambient><diffuse>0.72 0.56 0.36 1</diffuse></material></visual>
+        <visual name="A1_LOW_0_seam_v"><pose>-10.9775 6.586 0.685 0 0 0</pose><geometry><box><size>0.696 0.716 0.012</size></box></geometry>
+          <material><ambient>0.5 0.38 0.22 1</ambient><diffuse>0.5 0.38 0.22 1</diffuse></material></visual>
+        <collision name="A1_LOW_0_solid"><pose>-10.9775 6.586 0.61 0 0 0</pose><geometry><box><size>0.8 0.8 0.62</size></box></geometry></collision>
+        <visual name="A1_HIGH_0_stringer_0_v"><pose>-11.3275 6.6109 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="A1_HIGH_0_stringer_1_v"><pose>-10.9775 6.6109 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="A1_HIGH_0_stringer_2_v"><pose>-10.6275 6.6109 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="A1_HIGH_0_deck_v"><pose>-10.9775 6.6109 1.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="A1_HIGH_0_cargo_v"><pose>-10.9775 6.6109 1.635 0 0 0</pose><geometry><box><size>0.73 0.76 0.37</size></box></geometry>
+          <material><ambient>0.35 0.38 0.4 1</ambient><diffuse>0.35 0.38 0.4 1</diffuse></material></visual>
+        <visual name="A1_HIGH_0_seam_v"><pose>-10.9775 6.6109 1.635 0 0 0</pose><geometry><box><size>0.736 0.766 0.012</size></box></geometry>
+          <material><ambient>0.2 0.22 0.24 1</ambient><diffuse>0.2 0.22 0.24 1</diffuse></material></visual>
+        <collision name="A1_HIGH_0_solid"><pose>-10.9775 6.6109 1.56 0 0 0</pose><geometry><box><size>0.8 0.8 0.52</size></box></geometry></collision>
+        <visual name="A2_HIGH_0_stringer_0_v"><pose>-8.338 6.6061 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="A2_HIGH_0_stringer_1_v"><pose>-7.988 6.6061 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="A2_HIGH_0_stringer_2_v"><pose>-7.638 6.6061 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="A2_HIGH_0_deck_v"><pose>-7.988 6.6061 1.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="A2_HIGH_0_cargo_v"><pose>-7.988 6.6061 1.685 0 0 0</pose><geometry><box><size>0.68 0.73 0.47</size></box></geometry>
+          <material><ambient>0.12 0.3 0.65 1</ambient><diffuse>0.12 0.3 0.65 1</diffuse></material></visual>
+        <visual name="A2_HIGH_0_seam_v"><pose>-7.988 6.6061 1.685 0 0 0</pose><geometry><box><size>0.686 0.736 0.012</size></box></geometry>
+          <material><ambient>0.07 0.18 0.4 1</ambient><diffuse>0.07 0.18 0.4 1</diffuse></material></visual>
+        <collision name="A2_HIGH_0_solid"><pose>-7.988 6.6061 1.61 0 0 0</pose><geometry><box><size>0.8 0.8 0.62</size></box></geometry></collision>
+        <visual name="A3_LOW_0_stringer_0_v"><pose>-5.3671 6.6228 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="A3_LOW_0_stringer_1_v"><pose>-5.0171 6.6228 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="A3_LOW_0_stringer_2_v"><pose>-4.6671 6.6228 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="A3_LOW_0_deck_v"><pose>-5.0171 6.6228 0.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="A3_LOW_0_cargo_v"><pose>-5.0171 6.6228 0.73 0 0 0</pose><geometry><box><size>0.72 0.71 0.56</size></box></geometry>
+          <material><ambient>0.8 0.66 0.44 1</ambient><diffuse>0.8 0.66 0.44 1</diffuse></material></visual>
+        <visual name="A3_LOW_0_seam_v"><pose>-5.0171 6.6228 0.73 0 0 0</pose><geometry><box><size>0.726 0.716 0.012</size></box></geometry>
+          <material><ambient>0.58 0.46 0.28 1</ambient><diffuse>0.58 0.46 0.28 1</diffuse></material></visual>
+        <collision name="A3_LOW_0_solid"><pose>-5.0171 6.6228 0.655 0 0 0</pose><geometry><box><size>0.8 0.8 0.71</size></box></geometry></collision>
+        <visual name="A3_HIGH_0_stringer_0_v"><pose>-5.3734 6.5896 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="A3_HIGH_0_stringer_1_v"><pose>-5.0234 6.5896 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="A3_HIGH_0_stringer_2_v"><pose>-4.6734 6.5896 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="A3_HIGH_0_deck_v"><pose>-5.0234 6.5896 1.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="A3_HIGH_0_cargo_v"><pose>-5.0234 6.5896 1.625 0 0 0</pose><geometry><box><size>0.71 0.75 0.35</size></box></geometry>
+          <material><ambient>0.72 0.56 0.36 1</ambient><diffuse>0.72 0.56 0.36 1</diffuse></material></visual>
+        <visual name="A3_HIGH_0_seam_v"><pose>-5.0234 6.5896 1.625 0 0 0</pose><geometry><box><size>0.716 0.756 0.012</size></box></geometry>
+          <material><ambient>0.5 0.38 0.22 1</ambient><diffuse>0.5 0.38 0.22 1</diffuse></material></visual>
+        <collision name="A3_HIGH_0_solid"><pose>-5.0234 6.5896 1.55 0 0 0</pose><geometry><box><size>0.8 0.8 0.5</size></box></geometry></collision>
+        <visual name="A4_HIGH_0_stringer_0_v"><pose>4.6327 6.6198 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="A4_HIGH_0_stringer_1_v"><pose>4.9827 6.6198 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="A4_HIGH_0_stringer_2_v"><pose>5.3327 6.6198 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="A4_HIGH_0_deck_v"><pose>4.9827 6.6198 1.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="A4_HIGH_0_cargo_v"><pose>4.9827 6.6198 1.785 0 0 0</pose><geometry><box><size>0.72 0.74 0.67</size></box></geometry>
+          <material><ambient>0.75 0.3 0.1 1</ambient><diffuse>0.75 0.3 0.1 1</diffuse></material></visual>
+        <visual name="A4_HIGH_0_seam_v"><pose>4.9827 6.6198 1.785 0 0 0</pose><geometry><box><size>0.726 0.746 0.012</size></box></geometry>
+          <material><ambient>0.5 0.2 0.06 1</ambient><diffuse>0.5 0.2 0.06 1</diffuse></material></visual>
+        <collision name="A4_HIGH_0_solid"><pose>4.9827 6.6198 1.71 0 0 0</pose><geometry><box><size>0.8 0.8 0.82</size></box></geometry></collision>
+        <visual name="A5_LOW_0_stringer_0_v"><pose>7.6572 6.6028 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="A5_LOW_0_stringer_1_v"><pose>8.0072 6.6028 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="A5_LOW_0_stringer_2_v"><pose>8.3572 6.6028 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="A5_LOW_0_deck_v"><pose>8.0072 6.6028 0.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="A5_LOW_0_cargo_v"><pose>8.0072 6.6028 0.77 0 0 0</pose><geometry><box><size>0.74 0.67 0.64</size></box></geometry>
+          <material><ambient>0.8 0.66 0.44 1</ambient><diffuse>0.8 0.66 0.44 1</diffuse></material></visual>
+        <visual name="A5_LOW_0_seam_v"><pose>8.0072 6.6028 0.77 0 0 0</pose><geometry><box><size>0.746 0.676 0.012</size></box></geometry>
+          <material><ambient>0.58 0.46 0.28 1</ambient><diffuse>0.58 0.46 0.28 1</diffuse></material></visual>
+        <collision name="A5_LOW_0_solid"><pose>8.0072 6.6028 0.695 0 0 0</pose><geometry><box><size>0.8 0.8 0.79</size></box></geometry></collision>
+        <visual name="A5_HIGH_0_stringer_0_v"><pose>7.659 6.5747 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="A5_HIGH_0_stringer_1_v"><pose>8.009 6.5747 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="A5_HIGH_0_stringer_2_v"><pose>8.359 6.5747 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="A5_HIGH_0_deck_v"><pose>8.009 6.5747 1.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="A5_HIGH_0_cargo_v"><pose>8.009 6.5747 1.715 0 0 0</pose><geometry><box><size>0.75 0.66 0.53</size></box></geometry>
+          <material><ambient>0.86 0.88 0.9 1</ambient><diffuse>0.86 0.88 0.9 1</diffuse></material></visual>
+        <visual name="A5_HIGH_0_seam_v"><pose>8.009 6.5747 1.715 0 0 0</pose><geometry><box><size>0.756 0.666 0.012</size></box></geometry>
+          <material><ambient>0.62 0.64 0.68 1</ambient><diffuse>0.62 0.64 0.68 1</diffuse></material></visual>
+        <collision name="A5_HIGH_0_solid"><pose>8.009 6.5747 1.64 0 0 0</pose><geometry><box><size>0.8 0.8 0.68</size></box></geometry></collision>
+        <visual name="A6_HIGH_0_stringer_0_v"><pose>10.6658 6.5745 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="A6_HIGH_0_stringer_1_v"><pose>11.0158 6.5745 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="A6_HIGH_0_stringer_2_v"><pose>11.3658 6.5745 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="A6_HIGH_0_deck_v"><pose>11.0158 6.5745 1.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="A6_HIGH_0_cargo_v"><pose>11.0158 6.5745 1.735 0 0 0</pose><geometry><box><size>0.66 0.68 0.57</size></box></geometry>
+          <material><ambient>0.86 0.88 0.9 1</ambient><diffuse>0.86 0.88 0.9 1</diffuse></material></visual>
+        <visual name="A6_HIGH_0_seam_v"><pose>11.0158 6.5745 1.735 0 0 0</pose><geometry><box><size>0.666 0.686 0.012</size></box></geometry>
+          <material><ambient>0.62 0.64 0.68 1</ambient><diffuse>0.62 0.64 0.68 1</diffuse></material></visual>
+        <collision name="A6_HIGH_0_solid"><pose>11.0158 6.5745 1.66 0 0 0</pose><geometry><box><size>0.8 0.8 0.72</size></box></geometry></collision>
+        <visual name="B1_HIGH_0_stringer_0_v"><pose>-11.3426 8.0044 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="B1_HIGH_0_stringer_1_v"><pose>-10.9926 8.0044 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="B1_HIGH_0_stringer_2_v"><pose>-10.6426 8.0044 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="B1_HIGH_0_deck_v"><pose>-10.9926 8.0044 1.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="B1_HIGH_0_cargo_v"><pose>-10.9926 8.0044 1.735 0 0 0</pose><geometry><box><size>0.71 0.71 0.57</size></box></geometry>
+          <material><ambient>0.8 0.66 0.44 1</ambient><diffuse>0.8 0.66 0.44 1</diffuse></material></visual>
+        <visual name="B1_HIGH_0_seam_v"><pose>-10.9926 8.0044 1.735 0 0 0</pose><geometry><box><size>0.716 0.716 0.012</size></box></geometry>
+          <material><ambient>0.58 0.46 0.28 1</ambient><diffuse>0.58 0.46 0.28 1</diffuse></material></visual>
+        <collision name="B1_HIGH_0_solid"><pose>-10.9926 8.0044 1.66 0 0 0</pose><geometry><box><size>0.8 0.8 0.72</size></box></geometry></collision>
+        <visual name="B2_HIGH_0_stringer_0_v"><pose>-8.3682 7.9948 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="B2_HIGH_0_stringer_1_v"><pose>-8.0182 7.9948 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="B2_HIGH_0_stringer_2_v"><pose>-7.6682 7.9948 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="B2_HIGH_0_deck_v"><pose>-8.0182 7.9948 1.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="B2_HIGH_0_cargo_v"><pose>-8.0182 7.9948 1.66 0 0 0</pose><geometry><box><size>0.66 0.74 0.42</size></box></geometry>
+          <material><ambient>0.72 0.56 0.36 1</ambient><diffuse>0.72 0.56 0.36 1</diffuse></material></visual>
+        <visual name="B2_HIGH_0_seam_v"><pose>-8.0182 7.9948 1.66 0 0 0</pose><geometry><box><size>0.666 0.746 0.012</size></box></geometry>
+          <material><ambient>0.5 0.38 0.22 1</ambient><diffuse>0.5 0.38 0.22 1</diffuse></material></visual>
+        <collision name="B2_HIGH_0_solid"><pose>-8.0182 7.9948 1.585 0 0 0</pose><geometry><box><size>0.8 0.8 0.57</size></box></geometry></collision>
+        <visual name="B3_LOW_0_stringer_0_v"><pose>-5.3228 7.9776 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="B3_LOW_0_stringer_1_v"><pose>-4.9728 7.9776 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="B3_LOW_0_stringer_2_v"><pose>-4.6228 7.9776 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="B3_LOW_0_deck_v"><pose>-4.9728 7.9776 0.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="B3_LOW_0_cargo_v"><pose>-4.9728 7.9776 0.705 0 0 0</pose><geometry><box><size>0.73 0.73 0.51</size></box></geometry>
+          <material><ambient>0.72 0.56 0.36 1</ambient><diffuse>0.72 0.56 0.36 1</diffuse></material></visual>
+        <visual name="B3_LOW_0_seam_v"><pose>-4.9728 7.9776 0.705 0 0 0</pose><geometry><box><size>0.736 0.736 0.012</size></box></geometry>
+          <material><ambient>0.5 0.38 0.22 1</ambient><diffuse>0.5 0.38 0.22 1</diffuse></material></visual>
+        <collision name="B3_LOW_0_solid"><pose>-4.9728 7.9776 0.63 0 0 0</pose><geometry><box><size>0.8 0.8 0.66</size></box></geometry></collision>
+        <visual name="B3_HIGH_0_stringer_0_v"><pose>-5.3223 7.9841 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="B3_HIGH_0_stringer_1_v"><pose>-4.9723 7.9841 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="B3_HIGH_0_stringer_2_v"><pose>-4.6223 7.9841 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="B3_HIGH_0_deck_v"><pose>-4.9723 7.9841 1.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="B3_HIGH_0_cargo_v"><pose>-4.9723 7.9841 1.72 0 0 0</pose><geometry><box><size>0.68 0.75 0.54</size></box></geometry>
+          <material><ambient>0.75 0.3 0.1 1</ambient><diffuse>0.75 0.3 0.1 1</diffuse></material></visual>
+        <visual name="B3_HIGH_0_seam_v"><pose>-4.9723 7.9841 1.72 0 0 0</pose><geometry><box><size>0.686 0.756 0.012</size></box></geometry>
+          <material><ambient>0.5 0.2 0.06 1</ambient><diffuse>0.5 0.2 0.06 1</diffuse></material></visual>
+        <collision name="B3_HIGH_0_solid"><pose>-4.9723 7.9841 1.645 0 0 0</pose><geometry><box><size>0.8 0.8 0.69</size></box></geometry></collision>
+        <visual name="B4_LOW_0_stringer_0_v"><pose>4.6546 8.0008 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="B4_LOW_0_stringer_1_v"><pose>5.0046 8.0008 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="B4_LOW_0_stringer_2_v"><pose>5.3546 8.0008 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="B4_LOW_0_deck_v"><pose>5.0046 8.0008 0.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="B4_LOW_0_cargo_v"><pose>5.0046 8.0008 0.84 0 0 0</pose><geometry><box><size>0.73 0.66 0.78</size></box></geometry>
+          <material><ambient>0.8 0.66 0.44 1</ambient><diffuse>0.8 0.66 0.44 1</diffuse></material></visual>
+        <visual name="B4_LOW_0_seam_v"><pose>5.0046 8.0008 0.84 0 0 0</pose><geometry><box><size>0.736 0.666 0.012</size></box></geometry>
+          <material><ambient>0.58 0.46 0.28 1</ambient><diffuse>0.58 0.46 0.28 1</diffuse></material></visual>
+        <collision name="B4_LOW_0_solid"><pose>5.0046 8.0008 0.765 0 0 0</pose><geometry><box><size>0.8 0.8 0.93</size></box></geometry></collision>
+        <visual name="B4_HIGH_0_stringer_0_v"><pose>4.6748 8.0135 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="B4_HIGH_0_stringer_1_v"><pose>5.0248 8.0135 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="B4_HIGH_0_stringer_2_v"><pose>5.3748 8.0135 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="B4_HIGH_0_deck_v"><pose>5.0248 8.0135 1.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="B4_HIGH_0_cargo_v"><pose>5.0248 8.0135 1.775 0 0 0</pose><geometry><box><size>0.74 0.74 0.65</size></box></geometry>
+          <material><ambient>0.86 0.88 0.9 1</ambient><diffuse>0.86 0.88 0.9 1</diffuse></material></visual>
+        <visual name="B4_HIGH_0_seam_v"><pose>5.0248 8.0135 1.775 0 0 0</pose><geometry><box><size>0.746 0.746 0.012</size></box></geometry>
+          <material><ambient>0.62 0.64 0.68 1</ambient><diffuse>0.62 0.64 0.68 1</diffuse></material></visual>
+        <collision name="B4_HIGH_0_solid"><pose>5.0248 8.0135 1.7 0 0 0</pose><geometry><box><size>0.8 0.8 0.8</size></box></geometry></collision>
+        <visual name="B5_LOW_0_stringer_0_v"><pose>7.6554 8.0245 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="B5_LOW_0_stringer_1_v"><pose>8.0054 8.0245 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="B5_LOW_0_stringer_2_v"><pose>8.3554 8.0245 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="B5_LOW_0_deck_v"><pose>8.0054 8.0245 0.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="B5_LOW_0_cargo_v"><pose>8.0054 8.0245 0.8 0 0 0</pose><geometry><box><size>0.72 0.67 0.7</size></box></geometry>
+          <material><ambient>0.8 0.66 0.44 1</ambient><diffuse>0.8 0.66 0.44 1</diffuse></material></visual>
+        <visual name="B5_LOW_0_seam_v"><pose>8.0054 8.0245 0.8 0 0 0</pose><geometry><box><size>0.726 0.676 0.012</size></box></geometry>
+          <material><ambient>0.58 0.46 0.28 1</ambient><diffuse>0.58 0.46 0.28 1</diffuse></material></visual>
+        <collision name="B5_LOW_0_solid"><pose>8.0054 8.0245 0.725 0 0 0</pose><geometry><box><size>0.8 0.8 0.85</size></box></geometry></collision>
+        <visual name="B5_HIGH_0_stringer_0_v"><pose>7.6702 7.9916 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="B5_HIGH_0_stringer_1_v"><pose>8.0202 7.9916 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="B5_HIGH_0_stringer_2_v"><pose>8.3702 7.9916 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="B5_HIGH_0_deck_v"><pose>8.0202 7.9916 1.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="B5_HIGH_0_cargo_v"><pose>8.0202 7.9916 1.675 0 0 0</pose><geometry><box><size>0.74 0.7 0.45</size></box></geometry>
+          <material><ambient>0.66 0.5 0.31 1</ambient><diffuse>0.66 0.5 0.31 1</diffuse></material></visual>
+        <visual name="B5_HIGH_0_seam_v"><pose>8.0202 7.9916 1.675 0 0 0</pose><geometry><box><size>0.746 0.706 0.012</size></box></geometry>
+          <material><ambient>0.46 0.34 0.2 1</ambient><diffuse>0.46 0.34 0.2 1</diffuse></material></visual>
+        <collision name="B5_HIGH_0_solid"><pose>8.0202 7.9916 1.6 0 0 0</pose><geometry><box><size>0.8 0.8 0.6</size></box></geometry></collision>
+        <visual name="B6_LOW_0_stringer_0_v"><pose>10.6238 7.9752 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="B6_LOW_0_stringer_1_v"><pose>10.9738 7.9752 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="B6_LOW_0_stringer_2_v"><pose>11.3238 7.9752 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="B6_LOW_0_deck_v"><pose>10.9738 7.9752 0.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="B6_LOW_0_cargo_v"><pose>10.9738 7.9752 0.64 0 0 0</pose><geometry><box><size>0.7 0.73 0.38</size></box></geometry>
+          <material><ambient>0.35 0.38 0.4 1</ambient><diffuse>0.35 0.38 0.4 1</diffuse></material></visual>
+        <visual name="B6_LOW_0_seam_v"><pose>10.9738 7.9752 0.64 0 0 0</pose><geometry><box><size>0.706 0.736 0.012</size></box></geometry>
+          <material><ambient>0.2 0.22 0.24 1</ambient><diffuse>0.2 0.22 0.24 1</diffuse></material></visual>
+        <collision name="B6_LOW_0_solid"><pose>10.9738 7.9752 0.565 0 0 0</pose><geometry><box><size>0.8 0.8 0.53</size></box></geometry></collision>
+        <visual name="C1_LOW_0_stringer_0_v"><pose>-11.3322 15.5273 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="C1_LOW_0_stringer_1_v"><pose>-10.9822 15.5273 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="C1_LOW_0_stringer_2_v"><pose>-10.6322 15.5273 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="C1_LOW_0_deck_v"><pose>-10.9822 15.5273 0.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="C1_LOW_0_cargo_v"><pose>-10.9822 15.5273 0.68 0 0 0</pose><geometry><box><size>0.69 0.67 0.46</size></box></geometry>
+          <material><ambient>0.8 0.66 0.44 1</ambient><diffuse>0.8 0.66 0.44 1</diffuse></material></visual>
+        <visual name="C1_LOW_0_seam_v"><pose>-10.9822 15.5273 0.68 0 0 0</pose><geometry><box><size>0.696 0.676 0.012</size></box></geometry>
+          <material><ambient>0.58 0.46 0.28 1</ambient><diffuse>0.58 0.46 0.28 1</diffuse></material></visual>
+        <collision name="C1_LOW_0_solid"><pose>-10.9822 15.5273 0.605 0 0 0</pose><geometry><box><size>0.8 0.8 0.61</size></box></geometry></collision>
+        <visual name="C1_HIGH_0_stringer_0_v"><pose>-11.3249 15.526 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="C1_HIGH_0_stringer_1_v"><pose>-10.9749 15.526 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="C1_HIGH_0_stringer_2_v"><pose>-10.6249 15.526 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="C1_HIGH_0_deck_v"><pose>-10.9749 15.526 1.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="C1_HIGH_0_cargo_v"><pose>-10.9749 15.526 1.79 0 0 0</pose><geometry><box><size>0.75 0.67 0.68</size></box></geometry>
+          <material><ambient>0.66 0.5 0.31 1</ambient><diffuse>0.66 0.5 0.31 1</diffuse></material></visual>
+        <visual name="C1_HIGH_0_seam_v"><pose>-10.9749 15.526 1.79 0 0 0</pose><geometry><box><size>0.756 0.676 0.012</size></box></geometry>
+          <material><ambient>0.46 0.34 0.2 1</ambient><diffuse>0.46 0.34 0.2 1</diffuse></material></visual>
+        <collision name="C1_HIGH_0_solid"><pose>-10.9749 15.526 1.715 0 0 0</pose><geometry><box><size>0.8 0.8 0.83</size></box></geometry></collision>
+        <visual name="C2_HIGH_0_stringer_0_v"><pose>-8.3726 15.5264 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="C2_HIGH_0_stringer_1_v"><pose>-8.0226 15.5264 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="C2_HIGH_0_stringer_2_v"><pose>-7.6726 15.5264 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="C2_HIGH_0_deck_v"><pose>-8.0226 15.5264 1.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="C2_HIGH_0_cargo_v"><pose>-8.0226 15.5264 1.785 0 0 0</pose><geometry><box><size>0.67 0.7 0.67</size></box></geometry>
+          <material><ambient>0.8 0.66 0.44 1</ambient><diffuse>0.8 0.66 0.44 1</diffuse></material></visual>
+        <visual name="C2_HIGH_0_seam_v"><pose>-8.0226 15.5264 1.785 0 0 0</pose><geometry><box><size>0.676 0.706 0.012</size></box></geometry>
+          <material><ambient>0.58 0.46 0.28 1</ambient><diffuse>0.58 0.46 0.28 1</diffuse></material></visual>
+        <collision name="C2_HIGH_0_solid"><pose>-8.0226 15.5264 1.71 0 0 0</pose><geometry><box><size>0.8 0.8 0.82</size></box></geometry></collision>
+        <visual name="C3_LOW_0_stringer_0_v"><pose>-5.3433 15.4705 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="C3_LOW_0_stringer_1_v"><pose>-4.9933 15.4705 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="C3_LOW_0_stringer_2_v"><pose>-4.6433 15.4705 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="C3_LOW_0_deck_v"><pose>-4.9933 15.4705 0.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="C3_LOW_0_cargo_v"><pose>-4.9933 15.4705 0.82 0 0 0</pose><geometry><box><size>0.66 0.68 0.74</size></box></geometry>
+          <material><ambient>0.72 0.56 0.36 1</ambient><diffuse>0.72 0.56 0.36 1</diffuse></material></visual>
+        <visual name="C3_LOW_0_seam_v"><pose>-4.9933 15.4705 0.82 0 0 0</pose><geometry><box><size>0.666 0.686 0.012</size></box></geometry>
+          <material><ambient>0.5 0.38 0.22 1</ambient><diffuse>0.5 0.38 0.22 1</diffuse></material></visual>
+        <collision name="C3_LOW_0_solid"><pose>-4.9933 15.4705 0.745 0 0 0</pose><geometry><box><size>0.8 0.8 0.89</size></box></geometry></collision>
+        <visual name="C3_HIGH_0_stringer_0_v"><pose>-5.3316 15.4844 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="C3_HIGH_0_stringer_1_v"><pose>-4.9816 15.4844 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="C3_HIGH_0_stringer_2_v"><pose>-4.6316 15.4844 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="C3_HIGH_0_deck_v"><pose>-4.9816 15.4844 1.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="C3_HIGH_0_cargo_v"><pose>-4.9816 15.4844 1.73 0 0 0</pose><geometry><box><size>0.67 0.73 0.56</size></box></geometry>
+          <material><ambient>0.66 0.5 0.31 1</ambient><diffuse>0.66 0.5 0.31 1</diffuse></material></visual>
+        <visual name="C3_HIGH_0_seam_v"><pose>-4.9816 15.4844 1.73 0 0 0</pose><geometry><box><size>0.676 0.736 0.012</size></box></geometry>
+          <material><ambient>0.46 0.34 0.2 1</ambient><diffuse>0.46 0.34 0.2 1</diffuse></material></visual>
+        <collision name="C3_HIGH_0_solid"><pose>-4.9816 15.4844 1.655 0 0 0</pose><geometry><box><size>0.8 0.8 0.71</size></box></geometry></collision>
+        <visual name="C4_LOW_0_stringer_0_v"><pose>4.672 15.4924 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="C4_LOW_0_stringer_1_v"><pose>5.022 15.4924 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="C4_LOW_0_stringer_2_v"><pose>5.372 15.4924 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="C4_LOW_0_deck_v"><pose>5.022 15.4924 0.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="C4_LOW_0_cargo_v"><pose>5.022 15.4924 0.765 0 0 0</pose><geometry><box><size>0.67 0.7 0.63</size></box></geometry>
+          <material><ambient>0.66 0.5 0.31 1</ambient><diffuse>0.66 0.5 0.31 1</diffuse></material></visual>
+        <visual name="C4_LOW_0_seam_v"><pose>5.022 15.4924 0.765 0 0 0</pose><geometry><box><size>0.676 0.706 0.012</size></box></geometry>
+          <material><ambient>0.46 0.34 0.2 1</ambient><diffuse>0.46 0.34 0.2 1</diffuse></material></visual>
+        <collision name="C4_LOW_0_solid"><pose>5.022 15.4924 0.69 0 0 0</pose><geometry><box><size>0.8 0.8 0.78</size></box></geometry></collision>
+        <visual name="C4_HIGH_0_stringer_0_v"><pose>4.663 15.482 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="C4_HIGH_0_stringer_1_v"><pose>5.013 15.482 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="C4_HIGH_0_stringer_2_v"><pose>5.363 15.482 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="C4_HIGH_0_deck_v"><pose>5.013 15.482 1.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="C4_HIGH_0_cargo_v"><pose>5.013 15.482 1.665 0 0 0</pose><geometry><box><size>0.68 0.68 0.43</size></box></geometry>
+          <material><ambient>0.72 0.56 0.36 1</ambient><diffuse>0.72 0.56 0.36 1</diffuse></material></visual>
+        <visual name="C4_HIGH_0_seam_v"><pose>5.013 15.482 1.665 0 0 0</pose><geometry><box><size>0.686 0.686 0.012</size></box></geometry>
+          <material><ambient>0.5 0.38 0.22 1</ambient><diffuse>0.5 0.38 0.22 1</diffuse></material></visual>
+        <collision name="C4_HIGH_0_solid"><pose>5.013 15.482 1.59 0 0 0</pose><geometry><box><size>0.8 0.8 0.58</size></box></geometry></collision>
+        <visual name="C6_LOW_0_stringer_0_v"><pose>10.6587 15.4976 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="C6_LOW_0_stringer_1_v"><pose>11.0087 15.4976 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="C6_LOW_0_stringer_2_v"><pose>11.3587 15.4976 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="C6_LOW_0_deck_v"><pose>11.0087 15.4976 0.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="C6_LOW_0_cargo_v"><pose>11.0087 15.4976 0.8 0 0 0</pose><geometry><box><size>0.69 0.66 0.7</size></box></geometry>
+          <material><ambient>0.8 0.66 0.44 1</ambient><diffuse>0.8 0.66 0.44 1</diffuse></material></visual>
+        <visual name="C6_LOW_0_seam_v"><pose>11.0087 15.4976 0.8 0 0 0</pose><geometry><box><size>0.696 0.666 0.012</size></box></geometry>
+          <material><ambient>0.58 0.46 0.28 1</ambient><diffuse>0.58 0.46 0.28 1</diffuse></material></visual>
+        <collision name="C6_LOW_0_solid"><pose>11.0087 15.4976 0.725 0 0 0</pose><geometry><box><size>0.8 0.8 0.85</size></box></geometry></collision>
+        <visual name="C6_HIGH_0_stringer_0_v"><pose>10.6497 15.4951 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="C6_HIGH_0_stringer_1_v"><pose>10.9997 15.4951 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="C6_HIGH_0_stringer_2_v"><pose>11.3497 15.4951 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="C6_HIGH_0_deck_v"><pose>10.9997 15.4951 1.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="C6_HIGH_0_cargo_v"><pose>10.9997 15.4951 1.785 0 0 0</pose><geometry><box><size>0.73 0.67 0.67</size></box></geometry>
+          <material><ambient>0.86 0.88 0.9 1</ambient><diffuse>0.86 0.88 0.9 1</diffuse></material></visual>
+        <visual name="C6_HIGH_0_seam_v"><pose>10.9997 15.4951 1.785 0 0 0</pose><geometry><box><size>0.736 0.676 0.012</size></box></geometry>
+          <material><ambient>0.62 0.64 0.68 1</ambient><diffuse>0.62 0.64 0.68 1</diffuse></material></visual>
+        <collision name="C6_HIGH_0_solid"><pose>10.9997 15.4951 1.71 0 0 0</pose><geometry><box><size>0.8 0.8 0.82</size></box></geometry></collision>
+        <visual name="D1_LOW_0_stringer_0_v"><pose>-11.3203 16.8835 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D1_LOW_0_stringer_1_v"><pose>-10.9703 16.8835 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D1_LOW_0_stringer_2_v"><pose>-10.6203 16.8835 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D1_LOW_0_deck_v"><pose>-10.9703 16.8835 0.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D1_LOW_0_cargo_v"><pose>-10.9703 16.8835 0.65 0 0 0</pose><geometry><box><size>0.71 0.68 0.4</size></box></geometry>
+          <material><ambient>0.66 0.5 0.31 1</ambient><diffuse>0.66 0.5 0.31 1</diffuse></material></visual>
+        <visual name="D1_LOW_0_seam_v"><pose>-10.9703 16.8835 0.65 0 0 0</pose><geometry><box><size>0.716 0.686 0.012</size></box></geometry>
+          <material><ambient>0.46 0.34 0.2 1</ambient><diffuse>0.46 0.34 0.2 1</diffuse></material></visual>
+        <collision name="D1_LOW_0_solid"><pose>-10.9703 16.8835 0.575 0 0 0</pose><geometry><box><size>0.8 0.8 0.55</size></box></geometry></collision>
+        <visual name="D1_HIGH_0_stringer_0_v"><pose>-11.3296 16.8757 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D1_HIGH_0_stringer_1_v"><pose>-10.9796 16.8757 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D1_HIGH_0_stringer_2_v"><pose>-10.6296 16.8757 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D1_HIGH_0_deck_v"><pose>-10.9796 16.8757 1.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D1_HIGH_0_cargo_v"><pose>-10.9796 16.8757 1.67 0 0 0</pose><geometry><box><size>0.68 0.69 0.44</size></box></geometry>
+          <material><ambient>0.72 0.56 0.36 1</ambient><diffuse>0.72 0.56 0.36 1</diffuse></material></visual>
+        <visual name="D1_HIGH_0_seam_v"><pose>-10.9796 16.8757 1.67 0 0 0</pose><geometry><box><size>0.686 0.696 0.012</size></box></geometry>
+          <material><ambient>0.5 0.38 0.22 1</ambient><diffuse>0.5 0.38 0.22 1</diffuse></material></visual>
+        <collision name="D1_HIGH_0_solid"><pose>-10.9796 16.8757 1.595 0 0 0</pose><geometry><box><size>0.8 0.8 0.59</size></box></geometry></collision>
+        <visual name="D2_LOW_0_stringer_0_v"><pose>-8.3767 16.9227 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D2_LOW_0_stringer_1_v"><pose>-8.0267 16.9227 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D2_LOW_0_stringer_2_v"><pose>-7.6767 16.9227 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D2_LOW_0_deck_v"><pose>-8.0267 16.9227 0.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D2_LOW_0_cargo_v"><pose>-8.0267 16.9227 0.645 0 0 0</pose><geometry><box><size>0.72 0.68 0.39</size></box></geometry>
+          <material><ambient>0.72 0.56 0.36 1</ambient><diffuse>0.72 0.56 0.36 1</diffuse></material></visual>
+        <visual name="D2_LOW_0_seam_v"><pose>-8.0267 16.9227 0.645 0 0 0</pose><geometry><box><size>0.726 0.686 0.012</size></box></geometry>
+          <material><ambient>0.5 0.38 0.22 1</ambient><diffuse>0.5 0.38 0.22 1</diffuse></material></visual>
+        <collision name="D2_LOW_0_solid"><pose>-8.0267 16.9227 0.57 0 0 0</pose><geometry><box><size>0.8 0.8 0.54</size></box></geometry></collision>
+        <visual name="D2_HIGH_0_stringer_0_v"><pose>-8.3361 16.893 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D2_HIGH_0_stringer_1_v"><pose>-7.9861 16.893 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D2_HIGH_0_stringer_2_v"><pose>-7.6361 16.893 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D2_HIGH_0_deck_v"><pose>-7.9861 16.893 1.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D2_HIGH_0_cargo_v"><pose>-7.9861 16.893 1.72 0 0 0</pose><geometry><box><size>0.66 0.73 0.54</size></box></geometry>
+          <material><ambient>0.66 0.5 0.31 1</ambient><diffuse>0.66 0.5 0.31 1</diffuse></material></visual>
+        <visual name="D2_HIGH_0_seam_v"><pose>-7.9861 16.893 1.72 0 0 0</pose><geometry><box><size>0.666 0.736 0.012</size></box></geometry>
+          <material><ambient>0.46 0.34 0.2 1</ambient><diffuse>0.46 0.34 0.2 1</diffuse></material></visual>
+        <collision name="D2_HIGH_0_solid"><pose>-7.9861 16.893 1.645 0 0 0</pose><geometry><box><size>0.8 0.8 0.69</size></box></geometry></collision>
+        <visual name="D3_LOW_0_stringer_0_v"><pose>-5.3329 16.8988 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D3_LOW_0_stringer_1_v"><pose>-4.9829 16.8988 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D3_LOW_0_stringer_2_v"><pose>-4.6329 16.8988 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D3_LOW_0_deck_v"><pose>-4.9829 16.8988 0.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D3_LOW_0_cargo_v"><pose>-4.9829 16.8988 0.68 0 0 0</pose><geometry><box><size>0.75 0.73 0.46</size></box></geometry>
+          <material><ambient>0.72 0.56 0.36 1</ambient><diffuse>0.72 0.56 0.36 1</diffuse></material></visual>
+        <visual name="D3_LOW_0_seam_v"><pose>-4.9829 16.8988 0.68 0 0 0</pose><geometry><box><size>0.756 0.736 0.012</size></box></geometry>
+          <material><ambient>0.5 0.38 0.22 1</ambient><diffuse>0.5 0.38 0.22 1</diffuse></material></visual>
+        <collision name="D3_LOW_0_solid"><pose>-4.9829 16.8988 0.605 0 0 0</pose><geometry><box><size>0.8 0.8 0.61</size></box></geometry></collision>
+        <visual name="D3_HIGH_0_stringer_0_v"><pose>-5.3564 16.8977 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D3_HIGH_0_stringer_1_v"><pose>-5.0064 16.8977 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D3_HIGH_0_stringer_2_v"><pose>-4.6564 16.8977 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D3_HIGH_0_deck_v"><pose>-5.0064 16.8977 1.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D3_HIGH_0_cargo_v"><pose>-5.0064 16.8977 1.765 0 0 0</pose><geometry><box><size>0.67 0.7 0.63</size></box></geometry>
+          <material><ambient>0.72 0.56 0.36 1</ambient><diffuse>0.72 0.56 0.36 1</diffuse></material></visual>
+        <visual name="D3_HIGH_0_seam_v"><pose>-5.0064 16.8977 1.765 0 0 0</pose><geometry><box><size>0.676 0.706 0.012</size></box></geometry>
+          <material><ambient>0.5 0.38 0.22 1</ambient><diffuse>0.5 0.38 0.22 1</diffuse></material></visual>
+        <collision name="D3_HIGH_0_solid"><pose>-5.0064 16.8977 1.69 0 0 0</pose><geometry><box><size>0.8 0.8 0.78</size></box></geometry></collision>
+        <visual name="D4_HIGH_0_stringer_0_v"><pose>4.6599 16.8892 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D4_HIGH_0_stringer_1_v"><pose>5.0099 16.8892 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D4_HIGH_0_stringer_2_v"><pose>5.3599 16.8892 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D4_HIGH_0_deck_v"><pose>5.0099 16.8892 1.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D4_HIGH_0_cargo_v"><pose>5.0099 16.8892 1.755 0 0 0</pose><geometry><box><size>0.69 0.75 0.61</size></box></geometry>
+          <material><ambient>0.86 0.88 0.9 1</ambient><diffuse>0.86 0.88 0.9 1</diffuse></material></visual>
+        <visual name="D4_HIGH_0_seam_v"><pose>5.0099 16.8892 1.755 0 0 0</pose><geometry><box><size>0.696 0.756 0.012</size></box></geometry>
+          <material><ambient>0.62 0.64 0.68 1</ambient><diffuse>0.62 0.64 0.68 1</diffuse></material></visual>
+        <collision name="D4_HIGH_0_solid"><pose>5.0099 16.8892 1.68 0 0 0</pose><geometry><box><size>0.8 0.8 0.76</size></box></geometry></collision>
+        <visual name="D5_HIGH_0_stringer_0_v"><pose>7.6338 16.9129 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D5_HIGH_0_stringer_1_v"><pose>7.9838 16.9129 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D5_HIGH_0_stringer_2_v"><pose>8.3338 16.9129 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D5_HIGH_0_deck_v"><pose>7.9838 16.9129 1.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D5_HIGH_0_cargo_v"><pose>7.9838 16.9129 1.745 0 0 0</pose><geometry><box><size>0.66 0.74 0.59</size></box></geometry>
+          <material><ambient>0.72 0.56 0.36 1</ambient><diffuse>0.72 0.56 0.36 1</diffuse></material></visual>
+        <visual name="D5_HIGH_0_seam_v"><pose>7.9838 16.9129 1.745 0 0 0</pose><geometry><box><size>0.666 0.746 0.012</size></box></geometry>
+          <material><ambient>0.5 0.38 0.22 1</ambient><diffuse>0.5 0.38 0.22 1</diffuse></material></visual>
+        <collision name="D5_HIGH_0_solid"><pose>7.9838 16.9129 1.67 0 0 0</pose><geometry><box><size>0.8 0.8 0.74</size></box></geometry></collision>
+        <visual name="D6_LOW_0_stringer_0_v"><pose>10.634 16.8789 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D6_LOW_0_stringer_1_v"><pose>10.984 16.8789 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D6_LOW_0_stringer_2_v"><pose>11.334 16.8789 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D6_LOW_0_deck_v"><pose>10.984 16.8789 0.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D6_LOW_0_cargo_v"><pose>10.984 16.8789 0.725 0 0 0</pose><geometry><box><size>0.71 0.67 0.55</size></box></geometry>
+          <material><ambient>0.66 0.5 0.31 1</ambient><diffuse>0.66 0.5 0.31 1</diffuse></material></visual>
+        <visual name="D6_LOW_0_seam_v"><pose>10.984 16.8789 0.725 0 0 0</pose><geometry><box><size>0.716 0.676 0.012</size></box></geometry>
+          <material><ambient>0.46 0.34 0.2 1</ambient><diffuse>0.46 0.34 0.2 1</diffuse></material></visual>
+        <collision name="D6_LOW_0_solid"><pose>10.984 16.8789 0.65 0 0 0</pose><geometry><box><size>0.8 0.8 0.7</size></box></geometry></collision>
+        <visual name="D6_HIGH_0_stringer_0_v"><pose>10.6365 16.8998 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D6_HIGH_0_stringer_1_v"><pose>10.9865 16.8998 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D6_HIGH_0_stringer_2_v"><pose>11.3365 16.8998 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D6_HIGH_0_deck_v"><pose>10.9865 16.8998 1.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="D6_HIGH_0_cargo_v"><pose>10.9865 16.8998 1.655 0 0 0</pose><geometry><box><size>0.68 0.68 0.41</size></box></geometry>
+          <material><ambient>0.72 0.56 0.36 1</ambient><diffuse>0.72 0.56 0.36 1</diffuse></material></visual>
+        <visual name="D6_HIGH_0_seam_v"><pose>10.9865 16.8998 1.655 0 0 0</pose><geometry><box><size>0.686 0.686 0.012</size></box></geometry>
+          <material><ambient>0.5 0.38 0.22 1</ambient><diffuse>0.5 0.38 0.22 1</diffuse></material></visual>
+        <collision name="D6_HIGH_0_solid"><pose>10.9865 16.8998 1.58 0 0 0</pose><geometry><box><size>0.8 0.8 0.56</size></box></geometry></collision>
+        <visual name="E2_LOW_0_stringer_0_v"><pose>-9.9282 24.3997 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E2_LOW_0_stringer_1_v"><pose>-9.5782 24.3997 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E2_LOW_0_stringer_2_v"><pose>-9.2282 24.3997 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E2_LOW_0_deck_v"><pose>-9.5782 24.3997 0.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E2_LOW_0_cargo_v"><pose>-9.5782 24.3997 0.655 0 0 0</pose><geometry><box><size>0.72 0.66 0.41</size></box></geometry>
+          <material><ambient>0.66 0.5 0.31 1</ambient><diffuse>0.66 0.5 0.31 1</diffuse></material></visual>
+        <visual name="E2_LOW_0_seam_v"><pose>-9.5782 24.3997 0.655 0 0 0</pose><geometry><box><size>0.726 0.666 0.012</size></box></geometry>
+          <material><ambient>0.46 0.34 0.2 1</ambient><diffuse>0.46 0.34 0.2 1</diffuse></material></visual>
+        <collision name="E2_LOW_0_solid"><pose>-9.5782 24.3997 0.58 0 0 0</pose><geometry><box><size>0.8 0.8 0.56</size></box></geometry></collision>
+        <visual name="E2_HIGH_0_stringer_0_v"><pose>-9.9624 24.3902 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E2_HIGH_0_stringer_1_v"><pose>-9.6124 24.3902 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E2_HIGH_0_stringer_2_v"><pose>-9.2624 24.3902 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E2_HIGH_0_deck_v"><pose>-9.6124 24.3902 1.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E2_HIGH_0_cargo_v"><pose>-9.6124 24.3902 1.625 0 0 0</pose><geometry><box><size>0.7 0.7 0.35</size></box></geometry>
+          <material><ambient>0.35 0.38 0.4 1</ambient><diffuse>0.35 0.38 0.4 1</diffuse></material></visual>
+        <visual name="E2_HIGH_0_seam_v"><pose>-9.6124 24.3902 1.625 0 0 0</pose><geometry><box><size>0.706 0.706 0.012</size></box></geometry>
+          <material><ambient>0.2 0.22 0.24 1</ambient><diffuse>0.2 0.22 0.24 1</diffuse></material></visual>
+        <collision name="E2_HIGH_0_solid"><pose>-9.6124 24.3902 1.55 0 0 0</pose><geometry><box><size>0.8 0.8 0.5</size></box></geometry></collision>
+        <visual name="E3_LOW_0_stringer_0_v"><pose>-6.9452 24.3991 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E3_LOW_0_stringer_1_v"><pose>-6.5952 24.3991 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E3_LOW_0_stringer_2_v"><pose>-6.2452 24.3991 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E3_LOW_0_deck_v"><pose>-6.5952 24.3991 0.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E3_LOW_0_cargo_v"><pose>-6.5952 24.3991 0.65 0 0 0</pose><geometry><box><size>0.74 0.7 0.4</size></box></geometry>
+          <material><ambient>0.72 0.56 0.36 1</ambient><diffuse>0.72 0.56 0.36 1</diffuse></material></visual>
+        <visual name="E3_LOW_0_seam_v"><pose>-6.5952 24.3991 0.65 0 0 0</pose><geometry><box><size>0.746 0.706 0.012</size></box></geometry>
+          <material><ambient>0.5 0.38 0.22 1</ambient><diffuse>0.5 0.38 0.22 1</diffuse></material></visual>
+        <collision name="E3_LOW_0_solid"><pose>-6.5952 24.3991 0.575 0 0 0</pose><geometry><box><size>0.8 0.8 0.55</size></box></geometry></collision>
+        <visual name="E3_HIGH_0_stringer_0_v"><pose>-6.9446 24.3952 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E3_HIGH_0_stringer_1_v"><pose>-6.5946 24.3952 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E3_HIGH_0_stringer_2_v"><pose>-6.2446 24.3952 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E3_HIGH_0_deck_v"><pose>-6.5946 24.3952 1.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E3_HIGH_0_cargo_v"><pose>-6.5946 24.3952 1.725 0 0 0</pose><geometry><box><size>0.69 0.67 0.55</size></box></geometry>
+          <material><ambient>0.86 0.88 0.9 1</ambient><diffuse>0.86 0.88 0.9 1</diffuse></material></visual>
+        <visual name="E3_HIGH_0_seam_v"><pose>-6.5946 24.3952 1.725 0 0 0</pose><geometry><box><size>0.696 0.676 0.012</size></box></geometry>
+          <material><ambient>0.62 0.64 0.68 1</ambient><diffuse>0.62 0.64 0.68 1</diffuse></material></visual>
+        <collision name="E3_HIGH_0_solid"><pose>-6.5946 24.3952 1.65 0 0 0</pose><geometry><box><size>0.8 0.8 0.7</size></box></geometry></collision>
+        <visual name="E4_LOW_0_stringer_0_v"><pose>-3.9493 24.4229 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E4_LOW_0_stringer_1_v"><pose>-3.5993 24.4229 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E4_LOW_0_stringer_2_v"><pose>-3.2493 24.4229 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E4_LOW_0_deck_v"><pose>-3.5993 24.4229 0.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E4_LOW_0_cargo_v"><pose>-3.5993 24.4229 0.73 0 0 0</pose><geometry><box><size>0.74 0.67 0.56</size></box></geometry>
+          <material><ambient>0.8 0.66 0.44 1</ambient><diffuse>0.8 0.66 0.44 1</diffuse></material></visual>
+        <visual name="E4_LOW_0_seam_v"><pose>-3.5993 24.4229 0.73 0 0 0</pose><geometry><box><size>0.746 0.676 0.012</size></box></geometry>
+          <material><ambient>0.58 0.46 0.28 1</ambient><diffuse>0.58 0.46 0.28 1</diffuse></material></visual>
+        <collision name="E4_LOW_0_solid"><pose>-3.5993 24.4229 0.655 0 0 0</pose><geometry><box><size>0.8 0.8 0.71</size></box></geometry></collision>
+        <visual name="E4_HIGH_0_stringer_0_v"><pose>-3.9791 24.3702 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E4_HIGH_0_stringer_1_v"><pose>-3.6291 24.3702 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E4_HIGH_0_stringer_2_v"><pose>-3.2791 24.3702 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E4_HIGH_0_deck_v"><pose>-3.6291 24.3702 1.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E4_HIGH_0_cargo_v"><pose>-3.6291 24.3702 1.74 0 0 0</pose><geometry><box><size>0.69 0.73 0.58</size></box></geometry>
+          <material><ambient>0.72 0.56 0.36 1</ambient><diffuse>0.72 0.56 0.36 1</diffuse></material></visual>
+        <visual name="E4_HIGH_0_seam_v"><pose>-3.6291 24.3702 1.74 0 0 0</pose><geometry><box><size>0.696 0.736 0.012</size></box></geometry>
+          <material><ambient>0.5 0.38 0.22 1</ambient><diffuse>0.5 0.38 0.22 1</diffuse></material></visual>
+        <collision name="E4_HIGH_0_solid"><pose>-3.6291 24.3702 1.665 0 0 0</pose><geometry><box><size>0.8 0.8 0.73</size></box></geometry></collision>
+        <visual name="E5_LOW_0_stringer_0_v"><pose>3.2372 24.3962 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E5_LOW_0_stringer_1_v"><pose>3.5872 24.3962 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E5_LOW_0_stringer_2_v"><pose>3.9372 24.3962 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E5_LOW_0_deck_v"><pose>3.5872 24.3962 0.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E5_LOW_0_cargo_v"><pose>3.5872 24.3962 0.79 0 0 0</pose><geometry><box><size>0.73 0.71 0.68</size></box></geometry>
+          <material><ambient>0.72 0.56 0.36 1</ambient><diffuse>0.72 0.56 0.36 1</diffuse></material></visual>
+        <visual name="E5_LOW_0_seam_v"><pose>3.5872 24.3962 0.79 0 0 0</pose><geometry><box><size>0.736 0.716 0.012</size></box></geometry>
+          <material><ambient>0.5 0.38 0.22 1</ambient><diffuse>0.5 0.38 0.22 1</diffuse></material></visual>
+        <collision name="E5_LOW_0_solid"><pose>3.5872 24.3962 0.715 0 0 0</pose><geometry><box><size>0.8 0.8 0.83</size></box></geometry></collision>
+        <visual name="E5_HIGH_0_stringer_0_v"><pose>3.2482 24.3795 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E5_HIGH_0_stringer_1_v"><pose>3.5982 24.3795 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E5_HIGH_0_stringer_2_v"><pose>3.9482 24.3795 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E5_HIGH_0_deck_v"><pose>3.5982 24.3795 1.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E5_HIGH_0_cargo_v"><pose>3.5982 24.3795 1.765 0 0 0</pose><geometry><box><size>0.68 0.68 0.63</size></box></geometry>
+          <material><ambient>0.66 0.5 0.31 1</ambient><diffuse>0.66 0.5 0.31 1</diffuse></material></visual>
+        <visual name="E5_HIGH_0_seam_v"><pose>3.5982 24.3795 1.765 0 0 0</pose><geometry><box><size>0.686 0.686 0.012</size></box></geometry>
+          <material><ambient>0.46 0.34 0.2 1</ambient><diffuse>0.46 0.34 0.2 1</diffuse></material></visual>
+        <collision name="E5_HIGH_0_solid"><pose>3.5982 24.3795 1.69 0 0 0</pose><geometry><box><size>0.8 0.8 0.78</size></box></geometry></collision>
+        <visual name="E6_HIGH_0_stringer_0_v"><pose>6.2236 24.4214 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E6_HIGH_0_stringer_1_v"><pose>6.5736 24.4214 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E6_HIGH_0_stringer_2_v"><pose>6.9236 24.4214 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E6_HIGH_0_deck_v"><pose>6.5736 24.4214 1.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E6_HIGH_0_cargo_v"><pose>6.5736 24.4214 1.68 0 0 0</pose><geometry><box><size>0.69 0.72 0.46</size></box></geometry>
+          <material><ambient>0.8 0.66 0.44 1</ambient><diffuse>0.8 0.66 0.44 1</diffuse></material></visual>
+        <visual name="E6_HIGH_0_seam_v"><pose>6.5736 24.4214 1.68 0 0 0</pose><geometry><box><size>0.696 0.726 0.012</size></box></geometry>
+          <material><ambient>0.58 0.46 0.28 1</ambient><diffuse>0.58 0.46 0.28 1</diffuse></material></visual>
+        <collision name="E6_HIGH_0_solid"><pose>6.5736 24.4214 1.605 0 0 0</pose><geometry><box><size>0.8 0.8 0.61</size></box></geometry></collision>
+        <visual name="E7_LOW_0_stringer_0_v"><pose>9.2771 24.4155 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E7_LOW_0_stringer_1_v"><pose>9.6271 24.4155 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E7_LOW_0_stringer_2_v"><pose>9.9771 24.4155 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E7_LOW_0_deck_v"><pose>9.6271 24.4155 0.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E7_LOW_0_cargo_v"><pose>9.6271 24.4155 0.7 0 0 0</pose><geometry><box><size>0.71 0.74 0.5</size></box></geometry>
+          <material><ambient>0.86 0.88 0.9 1</ambient><diffuse>0.86 0.88 0.9 1</diffuse></material></visual>
+        <visual name="E7_LOW_0_seam_v"><pose>9.6271 24.4155 0.7 0 0 0</pose><geometry><box><size>0.716 0.746 0.012</size></box></geometry>
+          <material><ambient>0.62 0.64 0.68 1</ambient><diffuse>0.62 0.64 0.68 1</diffuse></material></visual>
+        <collision name="E7_LOW_0_solid"><pose>9.6271 24.4155 0.625 0 0 0</pose><geometry><box><size>0.8 0.8 0.65</size></box></geometry></collision>
+        <visual name="E7_HIGH_0_stringer_0_v"><pose>9.2505 24.4113 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E7_HIGH_0_stringer_1_v"><pose>9.6005 24.4113 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E7_HIGH_0_stringer_2_v"><pose>9.9505 24.4113 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E7_HIGH_0_deck_v"><pose>9.6005 24.4113 1.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="E7_HIGH_0_cargo_v"><pose>9.6005 24.4113 1.72 0 0 0</pose><geometry><box><size>0.67 0.75 0.54</size></box></geometry>
+          <material><ambient>0.66 0.5 0.31 1</ambient><diffuse>0.66 0.5 0.31 1</diffuse></material></visual>
+        <visual name="E7_HIGH_0_seam_v"><pose>9.6005 24.4113 1.72 0 0 0</pose><geometry><box><size>0.676 0.756 0.012</size></box></geometry>
+          <material><ambient>0.46 0.34 0.2 1</ambient><diffuse>0.46 0.34 0.2 1</diffuse></material></visual>
+        <collision name="E7_HIGH_0_solid"><pose>9.6005 24.4113 1.645 0 0 0</pose><geometry><box><size>0.8 0.8 0.69</size></box></geometry></collision>
+      </link>
+    </model>
+
+    <!-- Stock on the floor at the side walls (in the map as obstacles) -->
+    <model name="stock_floor">
+      <static>true</static>
+      <link name="link">
+        <visual name="floor_w_-1.4_0_stringer_0_v"><pose>-14.85 -1.4 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_-1.4_0_stringer_1_v"><pose>-14.5 -1.4 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_-1.4_0_stringer_2_v"><pose>-14.15 -1.4 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_-1.4_0_deck_v"><pose>-14.5 -1.4 0.135 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_-1.4_0_cargo_v"><pose>-14.5 -1.4 0.365 0 0 0</pose><geometry><box><size>0.68 0.67 0.43</size></box></geometry>
+          <material><ambient>0.18 0.5 0.25 1</ambient><diffuse>0.18 0.5 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_-1.4_0_seam_v"><pose>-14.5 -1.4 0.365 0 0 0</pose><geometry><box><size>0.686 0.676 0.012</size></box></geometry>
+          <material><ambient>0.1 0.3 0.15 1</ambient><diffuse>0.1 0.3 0.15 1</diffuse></material></visual>
+        <collision name="floor_w_-1.4_0_solid"><pose>-14.5 -1.4 0.29 0 0 0</pose><geometry><box><size>0.8 0.8 0.58</size></box></geometry></collision>
+        <visual name="floor_w_-1.4_1_stringer_0_v"><pose>-14.85 -1.4 0.64 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_-1.4_1_stringer_1_v"><pose>-14.5 -1.4 0.64 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_-1.4_1_stringer_2_v"><pose>-14.15 -1.4 0.64 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_-1.4_1_deck_v"><pose>-14.5 -1.4 0.715 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_-1.4_1_cargo_v"><pose>-14.5 -1.4 0.93 0 0 0</pose><geometry><box><size>0.66 0.72 0.4</size></box></geometry>
+          <material><ambient>0.86 0.88 0.9 1</ambient><diffuse>0.86 0.88 0.9 1</diffuse></material></visual>
+        <visual name="floor_w_-1.4_1_seam_v"><pose>-14.5 -1.4 0.93 0 0 0</pose><geometry><box><size>0.666 0.726 0.012</size></box></geometry>
+          <material><ambient>0.62 0.64 0.68 1</ambient><diffuse>0.62 0.64 0.68 1</diffuse></material></visual>
+        <collision name="floor_w_-1.4_1_solid"><pose>-14.5 -1.4 0.855 0 0 0</pose><geometry><box><size>0.8 0.8 0.55</size></box></geometry></collision>
+        <visual name="floor_w_-0.2_0_stringer_0_v"><pose>-14.85 -0.2 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_-0.2_0_stringer_1_v"><pose>-14.5 -0.2 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_-0.2_0_stringer_2_v"><pose>-14.15 -0.2 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_-0.2_0_deck_v"><pose>-14.5 -0.2 0.135 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_-0.2_0_cargo_v"><pose>-14.5 -0.2 0.365 0 0 0</pose><geometry><box><size>0.66 0.73 0.43</size></box></geometry>
+          <material><ambient>0.72 0.56 0.36 1</ambient><diffuse>0.72 0.56 0.36 1</diffuse></material></visual>
+        <visual name="floor_w_-0.2_0_seam_v"><pose>-14.5 -0.2 0.365 0 0 0</pose><geometry><box><size>0.666 0.736 0.012</size></box></geometry>
+          <material><ambient>0.5 0.38 0.22 1</ambient><diffuse>0.5 0.38 0.22 1</diffuse></material></visual>
+        <collision name="floor_w_-0.2_0_solid"><pose>-14.5 -0.2 0.29 0 0 0</pose><geometry><box><size>0.8 0.8 0.58</size></box></geometry></collision>
+        <visual name="floor_w_1.0_0_stringer_0_v"><pose>-14.85 1.0 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_1.0_0_stringer_1_v"><pose>-14.5 1.0 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_1.0_0_stringer_2_v"><pose>-14.15 1.0 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_1.0_0_deck_v"><pose>-14.5 1.0 0.135 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_1.0_0_cargo_v"><pose>-14.5 1.0 0.435 0 0 0</pose><geometry><box><size>0.73 0.75 0.57</size></box></geometry>
+          <material><ambient>0.86 0.88 0.9 1</ambient><diffuse>0.86 0.88 0.9 1</diffuse></material></visual>
+        <visual name="floor_w_1.0_0_seam_v"><pose>-14.5 1.0 0.435 0 0 0</pose><geometry><box><size>0.736 0.756 0.012</size></box></geometry>
+          <material><ambient>0.62 0.64 0.68 1</ambient><diffuse>0.62 0.64 0.68 1</diffuse></material></visual>
+        <collision name="floor_w_1.0_0_solid"><pose>-14.5 1.0 0.36 0 0 0</pose><geometry><box><size>0.8 0.8 0.72</size></box></geometry></collision>
+        <visual name="floor_w_2.2_0_stringer_0_v"><pose>-14.85 2.2 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_2.2_0_stringer_1_v"><pose>-14.5 2.2 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_2.2_0_stringer_2_v"><pose>-14.15 2.2 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_2.2_0_deck_v"><pose>-14.5 2.2 0.135 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_2.2_0_cargo_v"><pose>-14.5 2.2 0.39 0 0 0</pose><geometry><box><size>0.74 0.66 0.48</size></box></geometry>
+          <material><ambient>0.72 0.56 0.36 1</ambient><diffuse>0.72 0.56 0.36 1</diffuse></material></visual>
+        <visual name="floor_w_2.2_0_seam_v"><pose>-14.5 2.2 0.39 0 0 0</pose><geometry><box><size>0.746 0.666 0.012</size></box></geometry>
+          <material><ambient>0.5 0.38 0.22 1</ambient><diffuse>0.5 0.38 0.22 1</diffuse></material></visual>
+        <collision name="floor_w_2.2_0_solid"><pose>-14.5 2.2 0.315 0 0 0</pose><geometry><box><size>0.8 0.8 0.63</size></box></geometry></collision>
+        <visual name="floor_w_2.2_1_stringer_0_v"><pose>-14.85 2.2 0.69 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_2.2_1_stringer_1_v"><pose>-14.5 2.2 0.69 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_2.2_1_stringer_2_v"><pose>-14.15 2.2 0.69 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_2.2_1_deck_v"><pose>-14.5 2.2 0.765 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_2.2_1_cargo_v"><pose>-14.5 2.2 1.0 0 0 0</pose><geometry><box><size>0.76 0.72 0.44</size></box></geometry>
+          <material><ambient>0.35 0.38 0.4 1</ambient><diffuse>0.35 0.38 0.4 1</diffuse></material></visual>
+        <visual name="floor_w_2.2_1_seam_v"><pose>-14.5 2.2 1.0 0 0 0</pose><geometry><box><size>0.766 0.726 0.012</size></box></geometry>
+          <material><ambient>0.2 0.22 0.24 1</ambient><diffuse>0.2 0.22 0.24 1</diffuse></material></visual>
+        <collision name="floor_w_2.2_1_solid"><pose>-14.5 2.2 0.925 0 0 0</pose><geometry><box><size>0.8 0.8 0.59</size></box></geometry></collision>
+        <visual name="floor_w_10.0_0_stringer_0_v"><pose>-14.85 10.0 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_10.0_0_stringer_1_v"><pose>-14.5 10.0 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_10.0_0_stringer_2_v"><pose>-14.15 10.0 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_10.0_0_deck_v"><pose>-14.5 10.0 0.135 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_10.0_0_cargo_v"><pose>-14.5 10.0 0.43 0 0 0</pose><geometry><box><size>0.67 0.67 0.56</size></box></geometry>
+          <material><ambient>0.66 0.5 0.31 1</ambient><diffuse>0.66 0.5 0.31 1</diffuse></material></visual>
+        <visual name="floor_w_10.0_0_seam_v"><pose>-14.5 10.0 0.43 0 0 0</pose><geometry><box><size>0.676 0.676 0.012</size></box></geometry>
+          <material><ambient>0.46 0.34 0.2 1</ambient><diffuse>0.46 0.34 0.2 1</diffuse></material></visual>
+        <collision name="floor_w_10.0_0_solid"><pose>-14.5 10.0 0.355 0 0 0</pose><geometry><box><size>0.8 0.8 0.71</size></box></geometry></collision>
+        <visual name="floor_w_11.2_0_stringer_0_v"><pose>-14.85 11.2 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_11.2_0_stringer_1_v"><pose>-14.5 11.2 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_11.2_0_stringer_2_v"><pose>-14.15 11.2 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_11.2_0_deck_v"><pose>-14.5 11.2 0.135 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_11.2_0_cargo_v"><pose>-14.5 11.2 0.325 0 0 0</pose><geometry><box><size>0.68 0.74 0.35</size></box></geometry>
+          <material><ambient>0.8 0.66 0.44 1</ambient><diffuse>0.8 0.66 0.44 1</diffuse></material></visual>
+        <visual name="floor_w_11.2_0_seam_v"><pose>-14.5 11.2 0.325 0 0 0</pose><geometry><box><size>0.686 0.746 0.012</size></box></geometry>
+          <material><ambient>0.58 0.46 0.28 1</ambient><diffuse>0.58 0.46 0.28 1</diffuse></material></visual>
+        <collision name="floor_w_11.2_0_solid"><pose>-14.5 11.2 0.25 0 0 0</pose><geometry><box><size>0.8 0.8 0.5</size></box></geometry></collision>
+        <visual name="floor_w_11.2_1_stringer_0_v"><pose>-14.85 11.2 0.56 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_11.2_1_stringer_1_v"><pose>-14.5 11.2 0.56 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_11.2_1_stringer_2_v"><pose>-14.15 11.2 0.56 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_11.2_1_deck_v"><pose>-14.5 11.2 0.635 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_11.2_1_cargo_v"><pose>-14.5 11.2 0.955 0 0 0</pose><geometry><box><size>0.69 0.72 0.61</size></box></geometry>
+          <material><ambient>0.18 0.5 0.25 1</ambient><diffuse>0.18 0.5 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_11.2_1_seam_v"><pose>-14.5 11.2 0.955 0 0 0</pose><geometry><box><size>0.696 0.726 0.012</size></box></geometry>
+          <material><ambient>0.1 0.3 0.15 1</ambient><diffuse>0.1 0.3 0.15 1</diffuse></material></visual>
+        <collision name="floor_w_11.2_1_solid"><pose>-14.5 11.2 0.88 0 0 0</pose><geometry><box><size>0.8 0.8 0.76</size></box></geometry></collision>
+        <visual name="floor_w_18.0_0_stringer_0_v"><pose>-14.85 18.0 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_18.0_0_stringer_1_v"><pose>-14.5 18.0 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_18.0_0_stringer_2_v"><pose>-14.15 18.0 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_18.0_0_deck_v"><pose>-14.5 18.0 0.135 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_18.0_0_cargo_v"><pose>-14.5 18.0 0.44 0 0 0</pose><geometry><box><size>0.73 0.72 0.58</size></box></geometry>
+          <material><ambient>0.18 0.5 0.25 1</ambient><diffuse>0.18 0.5 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_18.0_0_seam_v"><pose>-14.5 18.0 0.44 0 0 0</pose><geometry><box><size>0.736 0.726 0.012</size></box></geometry>
+          <material><ambient>0.1 0.3 0.15 1</ambient><diffuse>0.1 0.3 0.15 1</diffuse></material></visual>
+        <collision name="floor_w_18.0_0_solid"><pose>-14.5 18.0 0.365 0 0 0</pose><geometry><box><size>0.8 0.8 0.73</size></box></geometry></collision>
+        <visual name="floor_w_19.2_0_stringer_0_v"><pose>-14.85 19.2 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_19.2_0_stringer_1_v"><pose>-14.5 19.2 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_19.2_0_stringer_2_v"><pose>-14.15 19.2 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_19.2_0_deck_v"><pose>-14.5 19.2 0.135 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_19.2_0_cargo_v"><pose>-14.5 19.2 0.335 0 0 0</pose><geometry><box><size>0.73 0.68 0.37</size></box></geometry>
+          <material><ambient>0.8 0.66 0.44 1</ambient><diffuse>0.8 0.66 0.44 1</diffuse></material></visual>
+        <visual name="floor_w_19.2_0_seam_v"><pose>-14.5 19.2 0.335 0 0 0</pose><geometry><box><size>0.736 0.686 0.012</size></box></geometry>
+          <material><ambient>0.58 0.46 0.28 1</ambient><diffuse>0.58 0.46 0.28 1</diffuse></material></visual>
+        <collision name="floor_w_19.2_0_solid"><pose>-14.5 19.2 0.26 0 0 0</pose><geometry><box><size>0.8 0.8 0.52</size></box></geometry></collision>
+        <visual name="floor_w_19.2_1_stringer_0_v"><pose>-14.85 19.2 0.58 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_19.2_1_stringer_1_v"><pose>-14.5 19.2 0.58 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_19.2_1_stringer_2_v"><pose>-14.15 19.2 0.58 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_19.2_1_deck_v"><pose>-14.5 19.2 0.655 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_w_19.2_1_cargo_v"><pose>-14.5 19.2 1.015 0 0 0</pose><geometry><box><size>0.75 0.73 0.69</size></box></geometry>
+          <material><ambient>0.72 0.56 0.36 1</ambient><diffuse>0.72 0.56 0.36 1</diffuse></material></visual>
+        <visual name="floor_w_19.2_1_seam_v"><pose>-14.5 19.2 1.015 0 0 0</pose><geometry><box><size>0.756 0.736 0.012</size></box></geometry>
+          <material><ambient>0.5 0.38 0.22 1</ambient><diffuse>0.5 0.38 0.22 1</diffuse></material></visual>
+        <collision name="floor_w_19.2_1_solid"><pose>-14.5 19.2 0.94 0 0 0</pose><geometry><box><size>0.8 0.8 0.84</size></box></geometry></collision>
+        <visual name="floor_e_-1.4_0_stringer_0_v"><pose>14.15 -1.4 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_-1.4_0_stringer_1_v"><pose>14.5 -1.4 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_-1.4_0_stringer_2_v"><pose>14.85 -1.4 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_-1.4_0_deck_v"><pose>14.5 -1.4 0.135 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_-1.4_0_cargo_v"><pose>14.5 -1.4 0.48 0 0 0</pose><geometry><box><size>0.76 0.7 0.66</size></box></geometry>
+          <material><ambient>0.72 0.56 0.36 1</ambient><diffuse>0.72 0.56 0.36 1</diffuse></material></visual>
+        <visual name="floor_e_-1.4_0_seam_v"><pose>14.5 -1.4 0.48 0 0 0</pose><geometry><box><size>0.766 0.706 0.012</size></box></geometry>
+          <material><ambient>0.5 0.38 0.22 1</ambient><diffuse>0.5 0.38 0.22 1</diffuse></material></visual>
+        <collision name="floor_e_-1.4_0_solid"><pose>14.5 -1.4 0.405 0 0 0</pose><geometry><box><size>0.8 0.8 0.81</size></box></geometry></collision>
+        <visual name="floor_e_-0.2_0_stringer_0_v"><pose>14.15 -0.2 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_-0.2_0_stringer_1_v"><pose>14.5 -0.2 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_-0.2_0_stringer_2_v"><pose>14.85 -0.2 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_-0.2_0_deck_v"><pose>14.5 -0.2 0.135 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_-0.2_0_cargo_v"><pose>14.5 -0.2 0.465 0 0 0</pose><geometry><box><size>0.7 0.7 0.63</size></box></geometry>
+          <material><ambient>0.72 0.56 0.36 1</ambient><diffuse>0.72 0.56 0.36 1</diffuse></material></visual>
+        <visual name="floor_e_-0.2_0_seam_v"><pose>14.5 -0.2 0.465 0 0 0</pose><geometry><box><size>0.706 0.706 0.012</size></box></geometry>
+          <material><ambient>0.5 0.38 0.22 1</ambient><diffuse>0.5 0.38 0.22 1</diffuse></material></visual>
+        <collision name="floor_e_-0.2_0_solid"><pose>14.5 -0.2 0.39 0 0 0</pose><geometry><box><size>0.8 0.8 0.78</size></box></geometry></collision>
+        <visual name="floor_e_1.0_0_stringer_0_v"><pose>14.15 1.0 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_1.0_0_stringer_1_v"><pose>14.5 1.0 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_1.0_0_stringer_2_v"><pose>14.85 1.0 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_1.0_0_deck_v"><pose>14.5 1.0 0.135 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_1.0_0_cargo_v"><pose>14.5 1.0 0.405 0 0 0</pose><geometry><box><size>0.75 0.7 0.51</size></box></geometry>
+          <material><ambient>0.86 0.88 0.9 1</ambient><diffuse>0.86 0.88 0.9 1</diffuse></material></visual>
+        <visual name="floor_e_1.0_0_seam_v"><pose>14.5 1.0 0.405 0 0 0</pose><geometry><box><size>0.756 0.706 0.012</size></box></geometry>
+          <material><ambient>0.62 0.64 0.68 1</ambient><diffuse>0.62 0.64 0.68 1</diffuse></material></visual>
+        <collision name="floor_e_1.0_0_solid"><pose>14.5 1.0 0.33 0 0 0</pose><geometry><box><size>0.8 0.8 0.66</size></box></geometry></collision>
+        <visual name="floor_e_2.2_0_stringer_0_v"><pose>14.15 2.2 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_2.2_0_stringer_1_v"><pose>14.5 2.2 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_2.2_0_stringer_2_v"><pose>14.85 2.2 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_2.2_0_deck_v"><pose>14.5 2.2 0.135 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_2.2_0_cargo_v"><pose>14.5 2.2 0.395 0 0 0</pose><geometry><box><size>0.69 0.75 0.49</size></box></geometry>
+          <material><ambient>0.72 0.56 0.36 1</ambient><diffuse>0.72 0.56 0.36 1</diffuse></material></visual>
+        <visual name="floor_e_2.2_0_seam_v"><pose>14.5 2.2 0.395 0 0 0</pose><geometry><box><size>0.696 0.756 0.012</size></box></geometry>
+          <material><ambient>0.5 0.38 0.22 1</ambient><diffuse>0.5 0.38 0.22 1</diffuse></material></visual>
+        <collision name="floor_e_2.2_0_solid"><pose>14.5 2.2 0.32 0 0 0</pose><geometry><box><size>0.8 0.8 0.64</size></box></geometry></collision>
+        <visual name="floor_e_2.2_1_stringer_0_v"><pose>14.15 2.2 0.7 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_2.2_1_stringer_1_v"><pose>14.5 2.2 0.7 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_2.2_1_stringer_2_v"><pose>14.85 2.2 0.7 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_2.2_1_deck_v"><pose>14.5 2.2 0.775 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_2.2_1_cargo_v"><pose>14.5 2.2 1.12 0 0 0</pose><geometry><box><size>0.73 0.66 0.66</size></box></geometry>
+          <material><ambient>0.8 0.66 0.44 1</ambient><diffuse>0.8 0.66 0.44 1</diffuse></material></visual>
+        <visual name="floor_e_2.2_1_seam_v"><pose>14.5 2.2 1.12 0 0 0</pose><geometry><box><size>0.736 0.666 0.012</size></box></geometry>
+          <material><ambient>0.58 0.46 0.28 1</ambient><diffuse>0.58 0.46 0.28 1</diffuse></material></visual>
+        <collision name="floor_e_2.2_1_solid"><pose>14.5 2.2 1.045 0 0 0</pose><geometry><box><size>0.8 0.8 0.81</size></box></geometry></collision>
+        <visual name="floor_e_10.0_0_stringer_0_v"><pose>14.15 10.0 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_10.0_0_stringer_1_v"><pose>14.5 10.0 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_10.0_0_stringer_2_v"><pose>14.85 10.0 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_10.0_0_deck_v"><pose>14.5 10.0 0.135 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_10.0_0_cargo_v"><pose>14.5 10.0 0.385 0 0 0</pose><geometry><box><size>0.71 0.72 0.47</size></box></geometry>
+          <material><ambient>0.66 0.5 0.31 1</ambient><diffuse>0.66 0.5 0.31 1</diffuse></material></visual>
+        <visual name="floor_e_10.0_0_seam_v"><pose>14.5 10.0 0.385 0 0 0</pose><geometry><box><size>0.716 0.726 0.012</size></box></geometry>
+          <material><ambient>0.46 0.34 0.2 1</ambient><diffuse>0.46 0.34 0.2 1</diffuse></material></visual>
+        <collision name="floor_e_10.0_0_solid"><pose>14.5 10.0 0.31 0 0 0</pose><geometry><box><size>0.8 0.8 0.62</size></box></geometry></collision>
+        <visual name="floor_e_10.0_1_stringer_0_v"><pose>14.15 10.0 0.68 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_10.0_1_stringer_1_v"><pose>14.5 10.0 0.68 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_10.0_1_stringer_2_v"><pose>14.85 10.0 0.68 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_10.0_1_deck_v"><pose>14.5 10.0 0.755 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_10.0_1_cargo_v"><pose>14.5 10.0 1.065 0 0 0</pose><geometry><box><size>0.75 0.71 0.59</size></box></geometry>
+          <material><ambient>0.72 0.56 0.36 1</ambient><diffuse>0.72 0.56 0.36 1</diffuse></material></visual>
+        <visual name="floor_e_10.0_1_seam_v"><pose>14.5 10.0 1.065 0 0 0</pose><geometry><box><size>0.756 0.716 0.012</size></box></geometry>
+          <material><ambient>0.5 0.38 0.22 1</ambient><diffuse>0.5 0.38 0.22 1</diffuse></material></visual>
+        <collision name="floor_e_10.0_1_solid"><pose>14.5 10.0 0.99 0 0 0</pose><geometry><box><size>0.8 0.8 0.74</size></box></geometry></collision>
+        <visual name="floor_e_11.2_0_stringer_0_v"><pose>14.15 11.2 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_11.2_0_stringer_1_v"><pose>14.5 11.2 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_11.2_0_stringer_2_v"><pose>14.85 11.2 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_11.2_0_deck_v"><pose>14.5 11.2 0.135 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_11.2_0_cargo_v"><pose>14.5 11.2 0.46 0 0 0</pose><geometry><box><size>0.76 0.71 0.62</size></box></geometry>
+          <material><ambient>0.72 0.56 0.36 1</ambient><diffuse>0.72 0.56 0.36 1</diffuse></material></visual>
+        <visual name="floor_e_11.2_0_seam_v"><pose>14.5 11.2 0.46 0 0 0</pose><geometry><box><size>0.766 0.716 0.012</size></box></geometry>
+          <material><ambient>0.5 0.38 0.22 1</ambient><diffuse>0.5 0.38 0.22 1</diffuse></material></visual>
+        <collision name="floor_e_11.2_0_solid"><pose>14.5 11.2 0.385 0 0 0</pose><geometry><box><size>0.8 0.8 0.77</size></box></geometry></collision>
+        <visual name="floor_e_18.0_0_stringer_0_v"><pose>14.15 18.0 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_18.0_0_stringer_1_v"><pose>14.5 18.0 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_18.0_0_stringer_2_v"><pose>14.85 18.0 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_18.0_0_deck_v"><pose>14.5 18.0 0.135 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_18.0_0_cargo_v"><pose>14.5 18.0 0.34 0 0 0</pose><geometry><box><size>0.71 0.74 0.38</size></box></geometry>
+          <material><ambient>0.12 0.3 0.65 1</ambient><diffuse>0.12 0.3 0.65 1</diffuse></material></visual>
+        <visual name="floor_e_18.0_0_seam_v"><pose>14.5 18.0 0.34 0 0 0</pose><geometry><box><size>0.716 0.746 0.012</size></box></geometry>
+          <material><ambient>0.07 0.18 0.4 1</ambient><diffuse>0.07 0.18 0.4 1</diffuse></material></visual>
+        <collision name="floor_e_18.0_0_solid"><pose>14.5 18.0 0.265 0 0 0</pose><geometry><box><size>0.8 0.8 0.53</size></box></geometry></collision>
+        <visual name="floor_e_18.0_1_stringer_0_v"><pose>14.15 18.0 0.59 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_18.0_1_stringer_1_v"><pose>14.5 18.0 0.59 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_18.0_1_stringer_2_v"><pose>14.85 18.0 0.59 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_18.0_1_deck_v"><pose>14.5 18.0 0.665 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_18.0_1_cargo_v"><pose>14.5 18.0 0.91 0 0 0</pose><geometry><box><size>0.71 0.76 0.46</size></box></geometry>
+          <material><ambient>0.72 0.56 0.36 1</ambient><diffuse>0.72 0.56 0.36 1</diffuse></material></visual>
+        <visual name="floor_e_18.0_1_seam_v"><pose>14.5 18.0 0.91 0 0 0</pose><geometry><box><size>0.716 0.766 0.012</size></box></geometry>
+          <material><ambient>0.5 0.38 0.22 1</ambient><diffuse>0.5 0.38 0.22 1</diffuse></material></visual>
+        <collision name="floor_e_18.0_1_solid"><pose>14.5 18.0 0.835 0 0 0</pose><geometry><box><size>0.8 0.8 0.61</size></box></geometry></collision>
+        <visual name="floor_e_19.2_0_stringer_0_v"><pose>14.15 19.2 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_19.2_0_stringer_1_v"><pose>14.5 19.2 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_19.2_0_stringer_2_v"><pose>14.85 19.2 0.06 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_19.2_0_deck_v"><pose>14.5 19.2 0.135 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
+          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
+        <visual name="floor_e_19.2_0_cargo_v"><pose>14.5 19.2 0.33 0 0 0</pose><geometry><box><size>0.73 0.73 0.36</size></box></geometry>
+          <material><ambient>0.86 0.88 0.9 1</ambient><diffuse>0.86 0.88 0.9 1</diffuse></material></visual>
+        <visual name="floor_e_19.2_0_seam_v"><pose>14.5 19.2 0.33 0 0 0</pose><geometry><box><size>0.736 0.736 0.012</size></box></geometry>
+          <material><ambient>0.62 0.64 0.68 1</ambient><diffuse>0.62 0.64 0.68 1</diffuse></material></visual>
+        <collision name="floor_e_19.2_0_solid"><pose>14.5 19.2 0.255 0 0 0</pose><geometry><box><size>0.8 0.8 0.51</size></box></geometry></collision>
       </link>
     </model>
 

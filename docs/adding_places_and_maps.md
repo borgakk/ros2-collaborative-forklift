@@ -315,6 +315,12 @@ python3 scripts/regress.py --mission big --world big --runs 5 --timeout 900
   `scripts/build_map.py --world big -o src/forklift_navigation/maps/warehouse_big`. Then
   `make_big_world.py --check` fails, because the map is not the drawn one any more: remove the
   map from `build()` of the script if you keep the scan.
+* **Stock.** About three quarters of the free rack decks hold a pallet with cartons, crates or
+  wrapped goods (no QR labels), and 16 stacks stand on the floor at the side walls (they are
+  obstacles in the map). The decks and floor lanes that any `warehouse_mission_big*.yaml` uses
+  are kept free. The stock is the same at each run (`STOCK_SEED`, `STOCK_FILL` in the script).
+  After you add a mission with a new place, run `make_big_world.py` again (the `--check` test
+  fails until you do): the stock moves off that place.
 * Do not edit `warehouse_mission_big.yaml`: change the script. The `big_out` and `big_carry`
   files are written by hand (only boxes).
 * There are about 30 ceiling lights (for the QR labels on all rack faces). On a small GPU, use

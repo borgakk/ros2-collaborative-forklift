@@ -37,7 +37,7 @@ forklift_base_controller:
     # Hard limits of the actuators. Navigation applies smaller limits (Phase 5).
     linear.x.max_velocity: 1.0
     linear.x.min_velocity: -0.5
-    linear.x.max_acceleration: 0.8
+    linear.x.max_acceleration: 1.0
     linear.x.min_acceleration: -0.5
     linear.x.max_deceleration: -0.5
     angular.z.max_velocity: 1.0

@@ -367,6 +367,12 @@ last 20 s, within 2.6 m of its home (the front LiDAR does not see a person at it
 does not wait for that. After an escalated or a repeated deadlock the robot that gives way goes to
 a free place away from the robot with the priority (`separate`).
 
+**Patience (2026-12-13).** With 3 people in the big hall, a robot that backed up or pulled over for
+each person who walked past (6 pull overs of one robot in 90 s) drove away from its goal, turned and
+came back when the person was long gone. A robot still stops at once, but it pulls over or backs up
+only if the person stays near it for `human_patience` (4 s); a pull over for a person goes at most
+`human_pullover_max` (8 m) away.
+
 **Limits.** (1) A person who walks across the lane of a robot for ever stops it for ever (a test
 with a short line across a lane: a robot waited 56 s). People stop and walk away; the test person
 rests 1 to 3 s at each goal. (2) A person who rests where a robot must work (a rack, a
@@ -393,7 +399,9 @@ service (`ros_gz_bridge`). Two walkers (`person_test.py` and `regress.py` use th
   comes closer than 0.7 m it steps away from it (the direction that makes the distance longest),
   then plans again (before this, a person inside the keep-out zone of a forklift waited 180 s,
   because no route existed from there). It never walks through a forklift. `--seed N` makes the
-  goals repeatable (the timing of a run is not). It reads the map and the places of the world it
+  goals repeatable (the timing of a run is not). It walks at 1.0 m/s (`--speed`). `person_test.py` and
+`regress.py` start 3 people by default (`--people N`; each has its own model, its own goals and its
+own CSV `person_2.csv`, ...; the numbers of the report are those of all people together). It reads the map and the places of the world it
 is started in (`--world`, `--mission-file`; `person_test.py` passes both), so it roams the
 whole hall of any world, also the aisles between the racks of the big hall.
 
@@ -497,7 +505,7 @@ recovery never came. The rule has a cause, not a timer on the position: a robot 
 `escape_after` (8 s) at a pose with less than `turn_clear` of free space (`escape_move`, from the
 `ClearanceMap`) the robot is paused, drives straight (forward with `drive_on_heading`, back with
 `backup`, at `escape_speed` 0.2 m/s) to the nearest place on its heading that has room (at most
-`escape_max` 1.2 m, the way must be free in the map, backward only with a clear rear), and
+`escape_max` 3.0 m, the way must be free in the map, backward only with a clear rear), and
 continues. It does nothing if a person is within `human_swing`. A robot with a load does not
 back up for a person any more (it stays stopped): with 2.7 m of length it backed into the pocket
 between the west rack and the column and stood there for 270 s.

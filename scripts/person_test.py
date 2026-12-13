@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Headless test of the person layer: a walking person and the fleet, in Gazebo without a window.
+Headless test of the person layer: roaming people and the fleet, in Gazebo without a window.
 
 Prepare the shell (a clean ROS environment with this workspace, see docs/experiments.md):
   source scripts/env.sh
@@ -9,8 +9,8 @@ Then:
   python3 scripts/person_test.py --mission racks_pick --out ~/results/person
 
 It stops a running simulation, starts the fleet mission (headless), the pose bridge and the
-person (scripts/person_roamer.py, a block figure that walks to random places of the hall along
-planned routes and waits for forklifts; --walker person_walker.py: to and fro on one line),
+people (3 by default, `--people N`; scripts/person_roamer.py: block figures that walk to random
+places of the hall along planned routes and wait for forklifts; --walker person_walker.py: to and fro on one line),
 waits for the mission record of the fleet coordinator, stops everything and prints what
 happened: the shortest distance between the person and the forklifts, how long the person was
 touching a forklift (the centre of the person less than 0.25 m from its outline), what the
@@ -79,9 +79,15 @@ def spin_seconds(rows, robot):
     return seconds
 
 
-def analyse(csv_path, log_path):
-    """Print the result and return the number of seconds in contact with a forklift."""
-    rows = list(csv.DictReader(open(csv_path, encoding='utf-8')))
+def analyse(csv_paths, log_path):
+    """
+    Print the result and return the number of seconds in contact with a forklift.
+
+    csv_paths: the logs of all people. The numbers are those of all people together (the time of
+    the person line is the sum, the distance is the shortest of all).
+    """
+    per_person = [list(csv.DictReader(open(path, encoding='utf-8'))) for path in csv_paths]
+    rows = [r for person in per_person for r in person]
     if not rows:
         print('no data of the person (did it start? see the log)')
         return None
@@ -91,12 +97,16 @@ def analyse(csv_path, log_path):
     near = [r for r in rows if float(r['distance']) < 1.5]
     miss = [r for r in rows if CONTACT <= float(r['distance']) < NEAR]
     states = collections.Counter(r['state'] for r in rows)
+    if len(per_person) > 1:
+        shortest = [min(float(r['distance']) for r in p) for p in per_person if p]
+        print(f'people: {len(per_person)}; shortest distance of each: '
+              + ', '.join(f'{d:.2f} m' for d in shortest))
     print(f'person: {len(rows) * dt:.0f} s recorded, states (s): '
           + ', '.join(f'{k} {v * dt:.0f}' for k, v in sorted(states.items())))
     print(f'shortest distance to a forklift: {min(dist):.2f} m; within 1.5 m for '
           f'{len(near) * dt:.0f} s')
     print('turning on the spot: forklift_1 %.0f s, forklift_2 %.0f s'
-          % (spin_seconds(rows, 'r1'), spin_seconds(rows, 'r2')))
+          % (spin_seconds(per_person[0], 'r1'), spin_seconds(per_person[0], 'r2')))
     print(f'near misses (< {NEAR} m from the outline of a forklift): {len(miss) * dt:.1f} s')
     print(f'touching (< {CONTACT} m from the outline): {len(contact) * dt:.1f} s')
     if contact:
@@ -123,6 +133,8 @@ def main():
     parser.add_argument('--timeout', type=float, default=540.0, help='s of wall time')
     parser.add_argument('--out', default='', help='output directory')
     parser.add_argument('--walker-args', default='', help='more arguments of the person script')
+    parser.add_argument('--people', type=int, default=3,
+                        help='number of people (only the roamer: each one has its own goals)')
     parser.add_argument('--walker', default='person_roamer.py',
                         help='person_roamer.py (random goals in the whole hall) or '
                              'person_walker.py (to and fro on one line)')
@@ -146,11 +158,22 @@ def main():
          '/world/warehouse/set_pose@ros_gz_interfaces/srv/SetEntityPose'],
         stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT, start_new_session=True)
     time.sleep(3.0)
-    walker = subprocess.Popen(
-        [sys.executable, str(ROOT / 'scripts' / args.walker), '--log', str(person_csv)]
-        + (['--world', args.world, '--mission-file', mission_file(args.mission)]
-           if 'roamer' in args.walker else []) + args.walker_args.split(), stdout=open(out / 'walker.log', 'w', encoding='utf-8'),
-        stderr=subprocess.STDOUT, start_new_session=True)
+    roamer = 'roamer' in args.walker
+    count = max(1, args.people) if roamer else 1
+    seed0 = int(time.time()) % 100000
+    walkers, person_csvs = [], []
+    for i in range(count):
+        csv_path = person_csv if i == 0 else out / f'person_{i + 1}.csv'
+        person_csvs.append(csv_path)
+        extra = (['--world', args.world, '--mission-file', mission_file(args.mission),
+                  '--name', 'person_block' if i == 0 else f'person_block_{i + 1}',
+                  '--seed', str(seed0 + 7919 * i)] if roamer else [])
+        walkers.append(subprocess.Popen(
+            [sys.executable, str(ROOT / 'scripts' / args.walker), '--log', str(csv_path)]
+            + extra + args.walker_args.split(),
+            stdout=open(out / ('walker.log' if i == 0 else f'walker_{i + 1}.log'), 'w',
+                        encoding='utf-8'),
+            stderr=subprocess.STDOUT, start_new_session=True))
     started, record = time.time(), None
     try:
         while time.time() - started < args.timeout:
@@ -164,7 +187,8 @@ def main():
             time.sleep(2.0)
         time.sleep(5.0)
     finally:
-        stop(walker)
+        for walker in walkers:
+            stop(walker)
         stop(bridge)
         stop_simulation()
         stop(launch, wait=20)
@@ -180,7 +204,8 @@ def main():
               f'{rec.get("conflicts_detected", 0)} conflicts')
     else:
         print('mission: no record in time')
-    contact = analyse(person_csv, log) if person_csv.exists() else None
+    contact = (analyse([c for c in person_csvs if c.exists()], log)
+               if person_csv.exists() else None)
     ok = record is not None and contact == 0.0
     print('RESULT:', 'PASS (the person never was inside a forklift)' if ok else 'FAIL')
     sys.exit(0 if ok else 1)

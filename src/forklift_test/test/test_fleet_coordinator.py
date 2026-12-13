@@ -14,8 +14,9 @@ expected results:
                                 mission FAILED
   4 no acknowledgement          the robot that does not respond is out of service; the
                                 other robot delivers all boxes
-  5 head-on paths               one robot yields (navigation cancelled), the other robot
-                                passes, the yielding robot continues; the two robots get home
+  5 head-on paths               one robot yields (navigation cancelled) and goes beside the
+                                way, the other robot passes, the yielding robot continues;
+                                the two robots get home
   6 deadlock                    the priority robot cannot move -> the yielding robot moves
                                 rearward (rear clear), then the right of way changes; the
                                 two robots get home
@@ -206,6 +207,11 @@ class TestFleetCoordinator(unittest.TestCase):
         self.assertTrue(resolved, 'conflict never resolved')
         # the robot id gives the decision
         self.assertEqual(resolved[0].priority_robot, 'forklift_1')
+        # The robots are 9 m apart when the conflict is found, so the yielding robot stands in
+        # the way of the other one far outside the lookahead of the path. It must still go beside
+        # the way before the priority robot arrives (not stand in the middle of the road).
+        self.assertIn('pulls over', ' | '.join(c.resolution for c in resolved),
+                      'the yielding robot stayed in the way')
         for rid, r in self.robots.items():
             self.assertLess(abs(r.x - HOME[rid][0]) + abs(r.y - HOME[rid][1]), 1.0)
 

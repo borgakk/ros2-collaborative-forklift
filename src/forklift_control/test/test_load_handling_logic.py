@@ -8,7 +8,7 @@ from forklift_control.load_handling_logic import (approach_command, ApproachGain
                                                   line_errors, load_pose_from_qr,
                                                   load_supported, nominal_load_in_base,
                                                   placement_poses, plausible_load_in_base,
-                                                  Pose2D, RobustTarget)
+                                                  Pose2D, RobustTarget, staging_behind)
 import pytest
 
 
@@ -329,3 +329,15 @@ def test_a_deck_pickup_goes_in_at_the_deck_height_and_lifts_the_pallet_off_it(de
     assert h.lift + HANDLER['fork_min_height'] - pocket == pytest.approx(deck + 0.05)
     assert h.lift == pytest.approx(deck + 0.12)                    # the lift_margin of fleet.yaml
     assert h.transport == pytest.approx(floor.transport) and h.transport < h.lift
+
+
+def test_staging_behind_is_a_short_straight_reverse_on_the_approach_line():
+    staging = Pose2D(6.6, -3.9, -math.pi / 2)             # facing the platform to the south
+    # at the pre-insertion pose: 0.65 m in front of the staging pose, 9 deg and 16 cm off
+    robot = Pose2D(6.76, -4.55, math.radians(-81.0))
+    assert staging_behind(robot, staging)
+    assert not staging_behind(Pose2D(6.6, -3.2, -math.pi / 2), staging)    # it is in front
+    assert not staging_behind(Pose2D(6.6, -5.3, -math.pi / 2), staging)    # too far to reverse
+    assert not staging_behind(Pose2D(7.6, -4.55, -math.pi / 2), staging)   # 1 m to the side
+    assert not staging_behind(Pose2D(6.6, -4.55, math.pi / 2), staging)    # it faces away
+    assert not staging_behind(Pose2D(6.6, -3.9, -math.pi / 2), staging)    # it is there

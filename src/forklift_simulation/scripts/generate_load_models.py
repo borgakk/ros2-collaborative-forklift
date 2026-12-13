@@ -30,7 +30,7 @@ DEFAULT_DECOYS = PKG / 'config' / 'test_decoys.yaml'
 # the default mission and the variants (warehouse_mission_<name>.yaml, other box ids)
 ALL_MISSIONS = [DEFAULT_MISSION] + sorted(DEFAULT_MISSION.parent.glob('warehouse_mission_*.yaml'))
 PX_PER_MODULE = 16
-FRICTION = 0.8          # wood/cardboard on steel forks and concrete
+FRICTION = 1.0          # wood/cardboard on steel forks and concrete
 
 
 def box_inertia(m, x, y, z):

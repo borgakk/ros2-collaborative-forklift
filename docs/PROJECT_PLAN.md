@@ -149,7 +149,7 @@ The team: Can Karaağaoğlu, Borga Kasapoğlu, İrem Katrağ and Emre Yüksel (M
 
 ### Phase 2: Heterogeneous forklifts (Member 2)
 - [x] Per-robot parameter overlay and selection in `robot.launch.py` (`robot_type:=`, `forklift_mecanum.yaml`, `forklift_high_lift.yaml`); [x] selection from `fleet.yaml` in `multi_sim.launch.py` (`robot_type.<id>`)
-- [x] Different max speeds per robot (the Mecanum robot: Nav2 1.0 m/s, standard 0.8 m/s); [x] the pickup/place approach speeds depend on the robot type (`load_handler` block of `forklift_mecanum.yaml`)
+- [x] Different max speeds per robot (the Mecanum robot: Nav2 1.3 m/s, standard 1.0 m/s; raised on 2026-12-13 from 1.0 and 0.8, with more wheel friction: 1.2 on the wheels, the floor and the Mecanum contact, 0.8 on the forks, 1.0 on the loads; not yet measured in a full suite); [x] the pickup/place approach speeds depend on the robot type (`load_handler` block of `forklift_mecanum.yaml`)
 - [x] High-lift robot: `max_travel` 2.0 m, mast 2.85 m, heavier counterweight, lift effort checked; [x] it places on the upper rack decks at 1.30 m (`racks`, `racks_east`); [ ] the static `east_rack` model (shelves at 1.0 m and 1.8 m) is used by no mission
 - [x] Fast robot: lift range 0.45 m and rated load 150 kg
 - [x] Payload capacity is a parameter in the physics (lift actuator effort, `rated_load`); [x] use it in the allocator (`max_load_kg`, `max_lift_height`; the mission has one load mass so far)

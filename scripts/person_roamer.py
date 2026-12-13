@@ -150,7 +150,7 @@ class Roamer:
     def __init__(self, args):
         self.args = args
         self.rng = random.Random(args.seed)
-        self.node = rclpy.create_node('person_roamer',
+        self.node = rclpy.create_node(f'person_roamer_{args.name}',
                                       parameter_overrides=[Parameter('use_sim_time', value=True)])
         self.robots, self.states = {}, {}
         for rid in ('forklift_1', 'forklift_2'):
@@ -241,7 +241,7 @@ class Roamer:
                 return
             self.pending.cancel()
         req = SetEntityPose.Request()
-        req.entity = Entity(name=PERSON, type=Entity.MODEL)
+        req.entity = Entity(name=self.args.name, type=Entity.MODEL)
         req.pose = Pose()
         req.pose.position.x, req.pose.position.y = self.pos
         req.pose.orientation.z, req.pose.orientation.w = (math.sin(self.yaw / 2),
@@ -332,7 +332,7 @@ class Roamer:
             if distance_to_robots(self.pos, self.robot_list()) >= 4.0:
                 break
             self.pos = self.start_position()
-        spawn(*self.pos)
+        spawn(*self.pos, name=self.args.name)
         self.node.get_logger().info(f'the person roams (seed {self.args.seed})')
         last, logged = self.now(), 0.0
         while rclpy.ok():
@@ -357,7 +357,8 @@ class Roamer:
 
 def main():
     p = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
-    p.add_argument('--speed', type=float, default=0.8, help='m/s')
+    p.add_argument('--speed', type=float, default=1.0, help='m/s')
+    p.add_argument('--name', default=PERSON, help='name of the model (one for each person)')
     p.add_argument('--keep', type=float, default=0.8, help='m from a forklift outline in the plan')
     p.add_argument('--stop', type=float, default=0.7, help='m: a forklift this near on the route')
     p.add_argument('--patience', type=float, default=3.0, help='s before a new route')
@@ -376,7 +377,7 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
-        remove()
+        remove(args.name)
 
 
 if __name__ == '__main__':

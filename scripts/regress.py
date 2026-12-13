@@ -98,6 +98,8 @@ def one_run(args, index, out_dir, targets):
                '--world', args.world, '--timeout', str(args.timeout), '--out', str(run_dir)]
         if args.walker:
             cmd += ['--walker', args.walker]
+        if args.people is not None:
+            cmd += ['--people', str(args.people)]
         if args.walker_args:
             cmd += [f'--walker-args={args.walker_args}']
         proc = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)
@@ -130,6 +132,8 @@ def main():
                         '~/.ros/forklift_regress)')
     parser.add_argument('--hook', action='append', default=[], metavar='STEP=BOX',
                         help='fail the first try of STEP (PICKUP|PLACE|VERIFY) of BOX')
+    parser.add_argument('--people', type=int, default=None,
+                        help='number of roaming people (default of person_test.py: 3)')
     parser.add_argument('--walker', default='',
                         help='person_roamer.py (default: random goals in the whole hall) or '
                              'person_walker.py (to and fro on one line)')

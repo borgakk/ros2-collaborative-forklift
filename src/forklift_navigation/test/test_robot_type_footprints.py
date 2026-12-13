@@ -100,10 +100,10 @@ def test_overrides_are_applied_and_the_rest_is_unchanged():
     root = nav2_copy()
     launch.apply_navigation_overrides(root, OVERLAY['navigation'])
     follow = root['controller_server']['ros__parameters']['FollowPath']
-    assert follow['desired_linear_vel'] == 1.0
+    assert follow['desired_linear_vel'] == 1.3
     assert follow['lookahead_dist'] == NAV2['controller_server']['ros__parameters'][
         'FollowPath']['lookahead_dist']
-    assert root['velocity_smoother']['ros__parameters']['max_velocity'][0] == 1.0
+    assert root['velocity_smoother']['ros__parameters']['max_velocity'][0] == 1.3
     assert root['bt_navigator'] == NAV2['bt_navigator']
 
 

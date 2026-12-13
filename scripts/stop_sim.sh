@@ -14,6 +14,8 @@ patterns=(
   'robot_localization/ekf_node'
   'rviz2/rviz2'
   'install/forklift_'      # all nodes of this workspace (load_handler, mission_manager, fleet_*, ...)
+  'scripts/person_roamer.py'   # test people (a leftover one moves a person of the next run)
+  'scripts/person_walker.py'
 )
 # Fast DDS leaves shared-memory segments of killed processes in /dev/shm (hundreds after many
 # interrupted runs). New nodes then try dead endpoints: lost service responses, goals without

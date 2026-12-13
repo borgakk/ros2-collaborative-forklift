@@ -87,7 +87,7 @@ no tilt over 8 degrees during the carry.
 ## Open questions
 
 * How large an error of the relative pose does the pallet tolerate before it slides on the forks
-  (it is measured in step 4; the friction of the forks is 0.8 in the load model).
+  (it is measured in step 4; the friction of the load model is 1.0 since 2026-12-13, of the forks 0.8).
 * The two QR codes at 1.2 m: can the camera of each forklift see only its own code at the staging
   distance (0.8 m)? The second code is 1.2 m aside, outside the field of view (to be measured).
 * Whether the high-lift and the low-lift robots lift to the same height (the Mecanum lift is 0.45 m,

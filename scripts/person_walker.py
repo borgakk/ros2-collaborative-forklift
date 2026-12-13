@@ -45,7 +45,7 @@ def box(name, size, pose, color):
             '</material></visual>')
 
 
-def person_sdf(x, y):
+def person_sdf(x, y, name=PERSON):
     """A block figure 1.65 m high. The legs are 0.18 m thick: one cluster in the LiDAR plane."""
     jeans, shirt, skin = '0.1 0.2 0.6 1', '0.9 0.45 0.05 1', '0.95 0.8 0.2 1'
     parts = [box('leg_l', '0.18 0.18 0.8', '0 0.10 0.4 0 0 0', jeans),
@@ -54,23 +54,23 @@ def person_sdf(x, y):
              box('arm_l', '0.12 0.12 0.6', '0 0.27 1.1 0 0 0', skin),
              box('arm_r', '0.12 0.12 0.6', '0 -0.27 1.1 0 0 0', skin),
              box('head', '0.24 0.24 0.24', '0 0 1.53 0 0 0', skin)]
-    return (f'<sdf version="1.9"><model name="{PERSON}"><static>true</static><pose>{x} {y} 0 0 0 0'
+    return (f'<sdf version="1.9"><model name="{name}"><static>true</static><pose>{x} {y} 0 0 0 0'
             '</pose><link name="l"><collision name="c"><pose>0 0 0.85 0 0 0</pose><geometry>'
             '<cylinder><radius>0.25</radius><length>1.7</length></cylinder></geometry></collision>'
             + ''.join(parts) + '</link></model></sdf>')
 
 
-def spawn(x, y):
+def spawn(x, y, name=PERSON):
     subprocess.run(['gz', 'service', '-s', '/world/warehouse/create', '--reqtype',
                     'gz.msgs.EntityFactory', '--reptype', 'gz.msgs.Boolean', '--timeout', '5000',
-                    '--req', f"sdf: '{person_sdf(x, y)}'"], capture_output=True, text=True,
+                    '--req', f"sdf: '{person_sdf(x, y, name)}'"], capture_output=True, text=True,
                    check=False)
 
 
-def remove():
+def remove(name=PERSON):
     subprocess.run(['gz', 'service', '-s', '/world/warehouse/remove', '--reqtype',
                     'gz.msgs.Entity', '--reptype', 'gz.msgs.Boolean', '--timeout', '3000',
-                    '--req', f'name: "{PERSON}" type: MODEL'], capture_output=True, check=False)
+                    '--req', f'name: "{name}" type: MODEL'], capture_output=True, check=False)
 
 
 def axis_points(robot):

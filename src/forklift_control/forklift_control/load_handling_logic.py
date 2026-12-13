@@ -167,6 +167,21 @@ def turn_command(err, max_angular, gain=2.0, min_angular=0.08):
     return max(-max_angular, min(max_angular, w))
 
 
+def staging_behind(robot, staging, max_lateral=0.35, max_yaw=math.radians(25.0), max_dist=1.2):
+    """
+    Return True if the staging pose is a short straight reverse behind the robot.
+
+    After a failed placement the robot stands at the pre-insertion pose, in front of the staging
+    pose and the platform (the fork tips near its face). Nav2 cannot reverse (allow_reversing is
+    off) and a turn there would swing the forks and the load into the platform, so it gives up
+    there. The staging pose is on the approach line, behind the robot: it reverses straight.
+    robot, staging: Pose2D in the same frame.
+    """
+    rel = robot.relative(staging)
+    return (-max_dist <= rel.x < -0.15 and abs(rel.y) <= max_lateral
+            and abs(math.atan2(math.sin(rel.yaw), math.cos(rel.yaw))) <= max_yaw)
+
+
 def is_aligned(err, lateral_tol, heading_tol):
     return abs(err.lateral) <= lateral_tol and abs(err.heading) <= heading_tol
 

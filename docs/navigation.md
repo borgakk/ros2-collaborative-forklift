@@ -71,9 +71,9 @@ pose, from `sim.launch.py`; for `multi_sim.launch.py`, the home pose of each rob
 ## 3. Nav2 configuration for this forklift
 * **Kinematics:** differential drive that turns in position. Regulated Pure Pursuit with
   `use_rotate_to_heading` (first turn, then move), `allow_reversing: false` (the front LiDAR
-  cannot see behind the robot), 0.8 m/s (`desired_linear_vel`), collision check of the full
+  cannot see behind the robot), 1.0 m/s (`desired_linear_vel`, was 0.8 until 2026-12-13), collision check of the full
   footprint along the path. The standard and the high-lift robot use these values. The Mecanum
-  robot gets its own limits and the MPPI controller with the Omni motion model (1.0 m/s) from the
+  robot gets its own limits and the MPPI controller with the Omni motion model (1.3 m/s) from the
   `navigation:` section of `forklift_mecanum.yaml` (refer to [robot_model.md](robot_model.md)).
 * **Planner `GridBased`** (default): Smac 2D on a global costmap. This costmap has a 16-sided
   polygon as footprint (inscribed radius 0.66 m). The radius is the widest part of the
@@ -99,8 +99,8 @@ pose, from `sim.launch.py`; for `multi_sim.launch.py`, the home pose of each rob
   at ±61°, in the footprint. Without the filter, the collision monitor would always see a
   collision, and SLAM/AMCL would add the robot to the map. `scan_footprint_filter` sets the
   returns in the current footprint (+5 cm) to NaN.
-* **Safety chain:** velocity smoother (≤ 0.8 m/s, deceleration 0.5 m/s², the limit from the
-  tip-over analysis), then collision monitor (footprint "approach", 1.2 s horizon), then
+* **Safety chain:** velocity smoother (≤ 1.0 m/s, acceleration 1.0 m/s², deceleration 0.5 m/s², the limit from the
+  tip-over analysis; the braking distance from 1.0 m/s is 1.0 m, the collision monitor looks 1.2 m ahead), then collision monitor (footprint "approach", 1.2 s horizon), then
   twist_mux (the e-stop has a higher priority than Nav2).
 * **The local costmap includes the static map.** Thus the recoveries that move to the rear
   (BackUp 0.30 m) know about the walls in the blind rear sector of the front LiDAR.
@@ -130,7 +130,7 @@ fork tips are 0.8 m in front of the pallet front.
 ## 5. Verified results (Gazebo, `test_sim_navigation.py`; last configuration, 3 runs)
 
 These runs used the earlier Nav2 settings (0.4 m/s, goal tolerance 0.08 m / 0.06 rad). The
-current settings are 0.8 m/s and 0.15 m / 0.15 rad.
+current settings are 1.0 m/s and 0.15 m / 0.15 rad.
 
 | Check | Result |
 |---|---|

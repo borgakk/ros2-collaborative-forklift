@@ -87,6 +87,7 @@ class Robot:
         self.paused = False
         self.pullover_next = 0.0        # no new pull-over before this time (no thrashing)
         self.human_seen = 0.0           # when a person was last near this robot
+        self.human_since = 0.0          # when the robot stopped for the people of this meeting
         self.human_backups = 0          # backups for a person in this meeting (one is enough)
         self.stall = StallTimer()       # s of navigating without moving (pauses do not count)
         self.escape_until = 0.0         # end of the straight move that gives room to turn
@@ -155,10 +156,11 @@ class Coordinator(Node):
             ('human_reach', 2.2), ('human_cooldown', 1.0), ('human_home_clear', 2.6),
             ('human_trail', 20.0), ('human_stand_memory', 15.0), ('human_close_memory', 3.0),
             ('human_backup', 1.0), ('human_backup_speed', 0.4), ('human_swing', 1.8),
+            ('human_patience', 4.0), ('human_pullover_max', 8.0),
             ('pullover_turn_cost', 0.0),
             ('joint_leader', ''),
             ('turn_clear', 1.7), ('escape_after', 8.0), ('escape_speed', 0.2),
-            ('escape_max', 1.2),
+            ('escape_max', 3.0),
             ('human_soft', True), ('human_hard', 1.5),
             ('human_place_exclusion', 1.2),
             ('reroute_timeout', 6.0), ('keepout_spacing', 0.2), ('keepout_margin', 0.3),
@@ -711,7 +713,7 @@ class Coordinator(Node):
                                    [zone] if zone else (), other.id)
 
     def pull_over_from(self, r, avoid, zones, who, corridor=None, fallback=None,
-                       cooldown=None):
+                       cooldown=None, max_distance=None):
         """
         Send robot `r` to a free place away from the points `avoid`. Return the place.
 
@@ -740,7 +742,7 @@ class Coordinator(Node):
         for points, clear in tries:
             spot = find_pullover(self.pullover_map, r.pose, points, zones,
                                  self.cfg['pullover_clearance'], clear,
-                                 self.cfg['pullover_max_distance'],
+                                 max_distance or self.cfg['pullover_max_distance'],
                                  heading=(r.status.yaw if r.status is not None
                                           and self.cfg['pullover_turn_cost'] > 0 else None),
                                  turn_cost=self.cfg['pullover_turn_cost'])
@@ -870,6 +872,7 @@ class Coordinator(Node):
                 r.human_seen = now
                 if cid not in r.yields:
                     where = f'({near[0][0]:.1f}, {near[0][1]:.1f})'
+                    r.human_since = now
                     self.event(f'{r.id} stops for a person at {where}', warn=True)
                     self.report_conflict('HUMAN', ['human', r.id], where, 'human', r.id,
                                          'a person has the priority', 'ACTIVE', False)
@@ -897,11 +900,16 @@ class Coordinator(Node):
                 # for 270 s (rear blocked, forks at the column). It stays stopped; the person
                 # goes away or steps back.
                 backup = self.cfg['human_backup'] > 0 and not r.status.carrying and not joint
+                # A person who walks past is gone in a few seconds: waiting costs less than a
+                # pull over or a backup (the robot drives away from its goal, turns, and
+                # comes back when the person is long gone). Only a person who stays near it
+                # for `human_patience` s makes it move.
+                patient = now - r.human_since >= self.cfg['human_patience']
                 if swing and not manipulating and backup:
                     if r.nav is not None and r.nav[0] == 'pull over':
                         await self.end_pullover(r)
-                    if (r.status.rear_state in ('CLEAR', 'WARN') and r.human_backups < 1
-                            and self.now() >= r.pullover_next):
+                    if (patient and r.status.rear_state in ('CLEAR', 'WARN')
+                            and r.human_backups < 1 and self.now() >= r.pullover_next):
                         r.human_backups += 1
                         dist, speed = self.cfg['human_backup'], self.cfg['human_backup_speed']
                         if self.send_backup(r, dist, speed):
@@ -915,7 +923,8 @@ class Coordinator(Node):
                 # (within `human_reach`) still makes it go to a free place.
                 elif not manipulating and not joint and not (
                         swing and self.cfg['human_backup'] > 0) and (
-                        (way and not r.status.carrying) or reach < self.cfg['human_reach']):
+                        patient and ((way and not r.status.carrying)
+                                     or reach < self.cfg['human_reach'])):
                     # Away from the way and from the places where people walked (a patrol
                     # returns), and, if there is such a place, from the other robots and their
                     # ways (the spot next to a robot in the same narrow aisle jammed two robots).
@@ -925,7 +934,8 @@ class Coordinator(Node):
                     self.pull_over_from(r, person + others, self.zones_of_others(r), 'a person',
                                         self.cfg['pullover_corridor'],
                                         [(person + others, clear), (person, clear)],
-                                        self.cfg['human_cooldown'])
+                                        self.cfg['human_cooldown'],
+                                        self.cfg['human_pullover_max'])
             elif cid in r.yields and now - r.human_seen >= self.cfg['human_clear_time']:
                 await self.end_pullover(r)
                 await self.resume_robot(r, cid)
@@ -1636,6 +1646,13 @@ class Coordinator(Node):
             wants_to_move = (pr.status.nav_active and
                              pr.status.state not in ('PICKING', 'PLACING'))
             c.monitor.update(now, pr.pose, in_way and wants_to_move)
+            # The conflict is found when the robots are still far apart (conflict_check_distance),
+            # so the first make_way of detect_conflicts often does not see the yielding robot on
+            # the path yet (path_lookahead). It stands where it was stopped, in the way, until the
+            # priority robot arrives. So test again in each cycle: the cooldown of the pull over
+            # stops repeated orders.
+            if in_way:
+                self.make_way(c)
             self.clear_destination(c, pr, yl, pa)
             # The same test as the detection: the path in front of the priority robot against the
             # position of the yielding robot and the route on which it stopped.

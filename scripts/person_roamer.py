@@ -41,7 +41,7 @@ from ros_gz_interfaces.srv import SetEntityPose
 CELL = 0.25                 # m, the grid of the planner
 WALL = 0.6                  # m of free space around a route point (the person is 0.25 m)
 PALLET = 1.3                # m around a place where a pallet may stand
-X0, X1, Y0, Y1 = -7.6, 7.6, -5.6, 5.6
+INSET = 0.4                 # m: the person keeps this far from the edge of the map image
 
 
 class Planner:
@@ -49,7 +49,13 @@ class Planner:
 
     def __init__(self, cmap, places):
         self.cmap = cmap
-        self.nx, self.ny = int((X1 - X0) / CELL) + 1, int((Y1 - Y0) / CELL) + 1
+        # The area is the image of the map (the hall), a little smaller.
+        rows, cols = cmap.clearance.shape
+        self.x0 = cmap.origin[0] + INSET
+        self.y0 = cmap.origin[1] + INSET
+        self.x1 = cmap.origin[0] + cols * cmap.resolution - INSET
+        self.y1 = cmap.origin[1] + rows * cmap.resolution - INSET
+        self.nx, self.ny = int((self.x1 - self.x0) / CELL) + 1, int((self.y1 - self.y0) / CELL) + 1
         self.static_ok = {}
         for i in range(self.nx):
             for j in range(self.ny):
@@ -58,10 +64,10 @@ class Planner:
                                           and all(math.dist(p, q) > PALLET for q in places))
 
     def point(self, i, j):
-        return X0 + i * CELL, Y0 + j * CELL
+        return self.x0 + i * CELL, self.y0 + j * CELL
 
     def cell(self, p):
-        return (int(round((p[0] - X0) / CELL)), int(round((p[1] - Y0) / CELL)))
+        return (int(round((p[0] - self.x0) / CELL)), int(round((p[1] - self.y0) / CELL)))
 
     def blocked_cells(self, robots, keep):
         """Return the cells that are within `keep` m of the outline of a forklift."""
@@ -129,7 +135,7 @@ class Planner:
 
     def random_goal(self, rng, start, robots, blocked, tries=60):
         for _ in range(tries):
-            p = (rng.uniform(X0, X1), rng.uniform(Y0, Y1))
+            p = (rng.uniform(self.x0, self.x1), rng.uniform(self.y0, self.y1))
             c = self.cell(p)
             if (self.static_ok.get(c, False) and c not in blocked and math.dist(p, start) >= 5.0
                     and self.cmap.at(*p) >= 0.9 and distance_to_robots(p, robots) > 2.5):
@@ -144,7 +150,7 @@ class Roamer:
     def __init__(self, args):
         self.args = args
         self.rng = random.Random(args.seed)
-        self.node = rclpy.create_node('person_roamer',
+        self.node = rclpy.create_node(f'person_roamer_{args.name}',
                                       parameter_overrides=[Parameter('use_sim_time', value=True)])
         self.robots, self.states = {}, {}
         for rid in ('forklift_1', 'forklift_2'):
@@ -152,9 +158,11 @@ class Roamer:
                                           self.on_status, 10)
         self.cli = self.node.create_client(SetEntityPose, '/world/warehouse/set_pose')
         self.pending, self.sent = None, 0.0
+        suffix = '' if args.world == 'default' else f'_{args.world}'
         cmap = ClearanceMap.from_yaml(os.path.join(
-            get_package_share_directory('forklift_navigation'), 'maps', 'warehouse.yaml'))
-        mission = load_mission(default_mission_path())
+            get_package_share_directory('forklift_navigation'), 'maps',
+            f'warehouse{suffix}.yaml'))
+        mission = load_mission(args.mission_file or default_mission_path())
         places = [(p.x, p.y) for p in mission.pickups.values()] + [
             (d.pose.x, d.pose.y) for d in mission.destinations.values()]
         self.planner = Planner(cmap, places)
@@ -173,7 +181,8 @@ class Roamer:
         """A free place, far from the homes (the robots start there)."""
         homes = [(-6.0, 0.0), (5.0, 0.0)]
         while True:
-            p = (self.rng.uniform(X0, X1), self.rng.uniform(Y0, Y1))
+            p = (self.rng.uniform(self.planner.x0, self.planner.x1),
+                 self.rng.uniform(self.planner.y0, self.planner.y1))
             if (self.planner.static_ok.get(self.planner.cell(p), False)
                     and self.planner.cmap.at(*p) >= 0.9 and min(math.dist(p, h) for h in homes) > 4):
                 return p
@@ -232,7 +241,7 @@ class Roamer:
                 return
             self.pending.cancel()
         req = SetEntityPose.Request()
-        req.entity = Entity(name=PERSON, type=Entity.MODEL)
+        req.entity = Entity(name=self.args.name, type=Entity.MODEL)
         req.pose = Pose()
         req.pose.position.x, req.pose.position.y = self.pos
         req.pose.orientation.z, req.pose.orientation.w = (math.sin(self.yaw / 2),
@@ -323,7 +332,7 @@ class Roamer:
             if distance_to_robots(self.pos, self.robot_list()) >= 4.0:
                 break
             self.pos = self.start_position()
-        spawn(*self.pos)
+        spawn(*self.pos, name=self.args.name)
         self.node.get_logger().info(f'the person roams (seed {self.args.seed})')
         last, logged = self.now(), 0.0
         while rclpy.ok():
@@ -348,12 +357,17 @@ class Roamer:
 
 def main():
     p = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
-    p.add_argument('--speed', type=float, default=0.8, help='m/s')
+    p.add_argument('--speed', type=float, default=1.0, help='m/s')
+    p.add_argument('--name', default=PERSON, help='name of the model (one for each person)')
     p.add_argument('--keep', type=float, default=0.8, help='m from a forklift outline in the plan')
     p.add_argument('--stop', type=float, default=0.7, help='m: a forklift this near on the route')
     p.add_argument('--patience', type=float, default=3.0, help='s before a new route')
     p.add_argument('--give-up', type=float, default=15.0, help='s before a new goal')
     p.add_argument('--seed', type=int, default=int(time.time()) % 100000)
+    p.add_argument('--world', default='default',
+                   help='default | open | columns | big | ...: maps/warehouse_<name>.yaml')
+    p.add_argument('--mission-file', default='',
+                   help='mission file with the places where a pallet may stand (default: base)')
     p.add_argument('--log', default='', help='CSV file for the analysis')
     args = p.parse_args()
     rclpy.init()
@@ -363,7 +377,7 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
-        remove()
+        remove(args.name)
 
 
 if __name__ == '__main__':

@@ -78,7 +78,8 @@ def spawn_loads(context):
                                   pose.x, pose.y, pose.yaw,
                                   mission.box_pickup_surface_height(box.box_id)))
             names.append(f'load_{box.box_id.lower()}')
-        # A joint load (two forklifts lift it together) is ONE rigid model at the centre of its parts.
+        # A joint load (two forklifts lift it together) is ONE rigid model at the centre of its
+        # parts.
         for jl in mission.joint_loads:
             layout = mission.joint_layout(jl)
             payload = ','.join(mission.box(b).payload for b in jl.parts)

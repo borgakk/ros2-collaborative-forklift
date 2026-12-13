@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
-Make the "open" warehouse for the two-robot carry from the normal warehouse (nothing is edited by
-hand, the normal world and map stay as they are).
+Make the "open" and "columns" warehouses for the two-robot carry from the normal warehouse.
+
+Nothing is edited by hand, the normal world and map stay as they are.
 
 Changes against worlds/warehouse.sdf and maps/warehouse.pgm:
   * no columns in the middle of the hall (a column 1.5 m from a robot blocked the turn of a

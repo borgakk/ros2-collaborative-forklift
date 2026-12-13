@@ -79,10 +79,12 @@ fleet_coordinator:
     human_backup: 1.0              # m: ... it backs up straight this far instead (0 = off), then it goes to a free place
     pullover_turn_cost: 0.0        # m per radian: a spot that needs a turn costs more (0 = off: it did not help in Gazebo)
     human_backup_speed: 0.4        # m/s
+    human_patience: 4.0            # s: a robot waits this long for a person who walks past before it pulls over or backs up (a pull over drives it away from its goal)
+    human_pullover_max: 8.0        # m: the farthest place for a pull over for a person (the general limit pullover_max_distance is for robots in the way of robots)
     turn_clear: 1.7                # m: a robot navigating where the map has less free space than this cannot turn on the spot (forks 1.45 m + load)
     escape_after: 8.0              # s of navigating without moving (pauses do not count) before it goes straight to a place with room to turn
     escape_speed: 0.2              # m/s of that straight move
-    escape_max: 1.2                # m: the longest such move
+    escape_max: 3.0                # m: the longest such move (1.2 m was too short: a robot 0.8 m from the end of a rack, 2.4 m from room to turn, stood for 2 minutes)
     # Joint load (two forklifts carry one load): the first part of the load goes to this robot (the
     # leader: it turns on the spot and drives the way); the other robot follows.
     joint_leader: forklift_1

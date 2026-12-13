@@ -136,7 +136,7 @@ standard robots).
 |---|---|---|---|
 | Overlay | none | `forklift_high_lift.yaml` | `forklift_mecanum.yaml` |
 | Drive | differential, 2 casters | differential, 2 casters | 4 Mecanum wheels |
-| Navigation speed (Nav2) | 0.8 m/s | 0.8 m/s | 1.0 m/s (hard limit 1.5 m/s) |
+| Navigation speed (Nav2) | 1.0 m/s | 1.0 m/s | 1.3 m/s (hard limit 1.5 m/s) |
 | Lift travel / max fork top | 1.00 m / 1.05 m | **2.00 m / 2.05 m** | 0.45 m / 0.50 m |
 | Mast height | 2.15 m | **2.85 m** | **1.20 m** |
 | Lift speed (hard / profile) | 0.20 / 0.15 m/s | 0.60 / 0.50 m/s | 0.50 / 0.40 m/s |

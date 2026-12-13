@@ -96,6 +96,10 @@ def one_run(args, index, out_dir, targets):
     try:
         cmd = [sys.executable, str(ROOT / 'scripts' / 'person_test.py'), '--mission', args.mission,
                '--world', args.world, '--timeout', str(args.timeout), '--out', str(run_dir)]
+        if args.walker:
+            cmd += ['--walker', args.walker]
+        if args.people is not None:
+            cmd += ['--people', str(args.people)]
         if args.walker_args:
             cmd += [f'--walker-args={args.walker_args}']
         proc = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)
@@ -120,13 +124,19 @@ def one_run(args, index, out_dir, targets):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('--mission', default='default', help='default | carry | racks | ...')
-    parser.add_argument('--world', default='default', help='default | open | columns')
+    parser.add_argument('--world', default='default',
+                        help='default | open | columns | big | the name of a world')
     parser.add_argument('--runs', type=int, default=3)
     parser.add_argument('--timeout', type=float, default=400.0, help='s of wall time for a run')
     parser.add_argument('--out', default='', help='output directory (default: a new one in '
                         '~/.ros/forklift_regress)')
     parser.add_argument('--hook', action='append', default=[], metavar='STEP=BOX',
                         help='fail the first try of STEP (PICKUP|PLACE|VERIFY) of BOX')
+    parser.add_argument('--people', type=int, default=None,
+                        help='number of roaming people (default of person_test.py: 3)')
+    parser.add_argument('--walker', default='',
+                        help='person_roamer.py (default: random goals in the whole hall) or '
+                             'person_walker.py (to and fro on one line)')
     parser.add_argument('--walker-args', default='',
                         help='more arguments of the person script, for example "--ax -15 --bx 15"')
     parser.add_argument('--cancel-nav', action='store_true',

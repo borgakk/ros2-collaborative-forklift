@@ -110,7 +110,7 @@ In each completed run:
   same leg.
 
 The JSON mission records are in `~/.ros/forklift_missions/`. These runs used the Nav2 speed of
-0.4 m/s. The current speed is 0.8 m/s (refer to [navigation.md](navigation.md)).
+0.4 m/s. The current speed is 1.0 m/s (refer to [navigation.md](navigation.md)).
 
 ## Missions of the fleet launch
 

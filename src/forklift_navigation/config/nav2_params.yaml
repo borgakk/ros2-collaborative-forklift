@@ -101,7 +101,7 @@ controller_server:
       stateful: true
     FollowPath:
       plugin: "nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController"
-      desired_linear_vel: 0.8            # was 0.4 (too slow for the warehouse); limit of braking: 0.5 m/s^2
+      desired_linear_vel: 1.0            # was 0.4, then 0.8 (too slow for the warehouse); limit of braking: 0.5 m/s^2
       lookahead_dist: 0.8
       min_lookahead_dist: 0.5
       max_lookahead_dist: 1.5
@@ -109,7 +109,7 @@ controller_server:
       use_velocity_scaled_lookahead_dist: true
       transform_tolerance: 0.2
       min_approach_linear_velocity: 0.2
-      approach_velocity_scaling_dist: 0.8   # the robot brakes at 0.5 m/s^2 from 0.8 m/s: 0.64 m
+      approach_velocity_scaling_dist: 1.0   # the robot brakes at 0.5 m/s^2 from 1.0 m/s: 1.0 m
       use_collision_detection: true      # full footprint (with the forks) along the path
       max_allowed_time_to_collision_up_to_carrot: 1.5
       use_regulated_linear_velocity_scaling: true
@@ -328,9 +328,9 @@ velocity_smoother:
     smoothing_frequency: 20.0
     scale_velocities: false
     feedback: "OPEN_LOOP"
-    max_velocity: [0.8, 0.0, 0.5]
+    max_velocity: [1.0, 0.0, 0.5]
     min_velocity: [-0.15, 0.0, -0.5]
-    max_accel: [0.8, 0.0, 0.8]
+    max_accel: [1.0, 0.0, 0.8]
     max_decel: [-0.5, 0.0, -0.8]
     odom_topic: /odometry/filtered
     odom_duration: 0.1

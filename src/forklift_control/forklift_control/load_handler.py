@@ -26,8 +26,8 @@ from forklift_control.load_handling_logic import (approach_command, ApproachGain
                                                   load_pose_from_qr, load_supported,
                                                   nominal_load_in_base, pickup_heights,
                                                   placement_poses, plausible_load_in_base,
-                                                  Pose2D, RobustTarget, strafe_command,
-                                                  turn_command)
+                                                  Pose2D, RobustTarget, staging_behind,
+                                                  strafe_command, turn_command)
 from forklift_interfaces.action import PickupLoad, PlaceLoad, SetForkHeight
 from forklift_interfaces.msg import ForkState, QrDetectionArray, SafetyStatus
 from forklift_task_manager.joint_carry import slow_factor
@@ -370,6 +370,28 @@ class LoadHandler(Node):
                                  math.cos(robot.yaw - staging.yaw)))
         if dist <= self.staging_tol and yaw_err <= self.staging_yaw_tol:
             return
+        # After a failed attempt the robot stands at the pre-insertion pose, in front of the
+        # staging pose and close to the platform: Nav2 cannot reverse there (a turn swings the
+        # forks into the platform: 16 x 'Controller patience exceeded', the mission failed with
+        # the load on the forks). It reverses straight to the staging pose, as after a release.
+        try:
+            odom_map = self.frame_transform(self.odom_frame, 'map')
+            if staging_behind(robot, staging):
+                self.get_logger().info(f'{dist:.2f} m from the staging pose, which is behind '
+                                       'the robot: reversing straight to it')
+                self.publish_feedback(goal_handle, 'reverse_to_staging')
+                target = odom_map.compose(Pose2D(staging.x, staging.y, staging.yaw))
+                await self.drive_to(goal_handle, 'reverse_to_staging', lambda: target,
+                                    self.reverse_gains, reverse=True, stall_check=True,
+                                    straight_for=self.retract_straight)
+                await self.require_stationary(goal_handle)
+                return
+        except TransformException:
+            pass
+        except HandlingFailure as f:
+            if f.code == 'CANCELED':
+                raise
+            self.get_logger().warn(f'reversing to the staging pose failed ({f.code}): Nav2')
         self.get_logger().info(f'{dist:.2f} m from the staging pose: navigating there first')
         self.publish_feedback(goal_handle, 'navigate_to_staging')
         if not self.nav.wait_for_server(timeout_sec=10.0):

@@ -4,7 +4,8 @@
 source scripts/env.sh
 colcon build --symlink-install
 colcon test && colcon test-result --verbose          # all tiers (about 30 min with Gazebo)
-colcon test --cmake-args -DFORKLIFT_SIM_TESTS=OFF   # skip Gazebo (CI)
+# skip the Gazebo tests (CI): build with the option, then run `colcon test` as above
+colcon build --symlink-install --cmake-args -DFORKLIFT_SIM_TESTS=OFF
 # one Gazebo test, with its own ROS domain and Gazebo partition:
 cd build/forklift_test && ctest -R test_sim_mission --output-on-failure
 ```

@@ -41,7 +41,7 @@ if(BUILD_TESTING)
     ENV ROS_DOMAIN_ID=120)
 
   # Tier 3: Gazebo simulation. These tests need gz + GPU/EGL rendering. To disable them, use
-  #   colcon test --cmake-args -DFORKLIFT_SIM_TESTS=OFF   (or build with that option)
+  #   colcon build --cmake-args -DFORKLIFT_SIM_TESTS=OFF   (the option is read when the package is built)
   find_program(GZ_EXECUTABLE gz)
   option(FORKLIFT_SIM_TESTS "Run Gazebo simulation tests" ON)
   if(FORKLIFT_SIM_TESTS AND GZ_EXECUTABLE)

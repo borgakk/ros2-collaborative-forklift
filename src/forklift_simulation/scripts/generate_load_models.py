@@ -144,7 +144,8 @@ def build_joint_sdf(name, parts, load, mass, span, qr_edge):
         tex = f'{name}_{box_id.lower()}'
         size = label_edge(qr_edge, n_modules)
         link.append(ET.fromstring(
-            f'<visual name="qr_label_{k}"><pose>{qx + 0.001:.4f} {offset:.4f} {qz:.4f} 0 0 0</pose>'
+            f'<visual name="qr_label_{k}">'
+            f'<pose>{qx + 0.001:.4f} {offset:.4f} {qz:.4f} 0 0 0</pose>'
             f'<geometry><plane><normal>1 0 0</normal><size>{size:.5f} {size:.5f}</size></plane>'
             f'</geometry><material><ambient>1 1 1 1</ambient><diffuse>1 1 1 1</diffuse>'
             f'<specular>0 0 0 1</specular><pbr><metal>'

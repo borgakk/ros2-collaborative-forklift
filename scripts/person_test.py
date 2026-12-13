@@ -9,7 +9,8 @@ Then:
   python3 scripts/person_test.py --mission racks_pick --out ~/results/person
 
 It stops a running simulation, starts the fleet mission (headless), the pose bridge and the
-person (scripts/person_walker.py, a block figure that walks to and fro and waits for forklifts),
+person (scripts/person_roamer.py, a block figure that walks to random places of the hall along
+planned routes and waits for forklifts; --walker person_walker.py: to and fro on one line),
 waits for the mission record of the fleet coordinator, stops everything and prints what
 happened: the shortest distance between the person and the forklifts, how long the person was
 touching a forklift (the centre of the person less than 0.25 m from its outline), what the
@@ -122,8 +123,9 @@ def main():
     parser.add_argument('--timeout', type=float, default=540.0, help='s of wall time')
     parser.add_argument('--out', default='', help='output directory')
     parser.add_argument('--walker-args', default='', help='more arguments of the person script')
-    parser.add_argument('--walker', default='person_walker.py',
-                        help='person_walker.py (to and fro) or person_roamer.py (random goals)')
+    parser.add_argument('--walker', default='person_roamer.py',
+                        help='person_roamer.py (random goals in the whole hall) or '
+                             'person_walker.py (to and fro on one line)')
     args = parser.parse_args()
     out = pathlib.Path(os.path.expanduser(args.out) if args.out else os.path.join(
         os.path.expanduser('~/.ros/forklift_experiments'),
@@ -146,7 +148,8 @@ def main():
     time.sleep(3.0)
     walker = subprocess.Popen(
         [sys.executable, str(ROOT / 'scripts' / args.walker), '--log', str(person_csv)]
-        + args.walker_args.split(), stdout=open(out / 'walker.log', 'w', encoding='utf-8'),
+        + (['--world', args.world, '--mission-file', mission_file(args.mission)]
+           if 'roamer' in args.walker else []) + args.walker_args.split(), stdout=open(out / 'walker.log', 'w', encoding='utf-8'),
         stderr=subprocess.STDOUT, start_new_session=True)
     started, record = time.time(), None
     try:

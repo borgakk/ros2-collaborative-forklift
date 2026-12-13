@@ -132,11 +132,13 @@ More commands (mapping, teleop, single skills, one forklift only, e-stop):
 ### Check that nothing broke
 
 ```bash
-colcon test --cmake-args -DFORKLIFT_SIM_TESTS=OFF && colcon test-result --verbose   # unit and mock tests (no GPU needed)
+colcon build --symlink-install --cmake-args -DFORKLIFT_SIM_TESTS=OFF   # without the Gazebo tests
+colcon test && colcon test-result --verbose                            # unit and mock tests (no GPU needed)
 python3 scripts/regress.py --mission carry --world open --runs 5    # a mission, many runs
 ```
 
-`regress.py` runs the mission in Gazebo with a walking person and says for each run if all boxes
+`regress.py` runs the mission in Gazebo with a person who roams the whole hall (random goals, own route
+planning; `--walker person_walker.py` gives the old to-and-fro walk) and says for each run if all boxes
 arrived, each load stands within 10 cm and 5° of its target, and nobody was touched. It can also
 make faults on purpose (`--hook PLACE=BOX_M1`, `--cancel-nav`) to test the recovery.
 
@@ -191,7 +193,8 @@ Read [docs/architecture.md](docs/architecture.md) for the layers and the topic c
 ├── docs/                      design documents; media/ has the film and the time-lapse
 ├── scripts/                   env.sh, check_env.sh, stop_sim.sh, regress.py (regression check),
 │                              run_experiments.py, summarize_experiments.py, build_map.py (map
-│                              builder), person_test.py, person_walker.py, load_truth.py,
+│                              builder), person_test.py, person_roamer.py, person_walker.py,
+│                              load_truth.py,
 │                              loc_error.py
 ├── src/
 │   ├── forklift_interfaces/   messages, services, actions

@@ -381,7 +381,8 @@ senses what is rendered, and it does not see an actor; an actor cannot be stoppe
 outside (it jumps back) or replaced in a running simulation (the window froze); a cylinder next
 to it did not stay with it. The test person is one static model, a block figure (boxes: legs,
 trunk, arms, head), that the LiDAR senses and the viewer sees, moved at 20 Hz with the pose
-service (`ros_gz_bridge`). Two walkers:
+service (`ros_gz_bridge`). Two walkers (`person_test.py` and `regress.py` use the roamer unless
+`--walker person_walker.py` is given):
 - `person_walker.py` walks to and fro on a line (-7, 0.8) - (6, 0.8) and rests 2 s at the ends.
 - `person_roamer.py` (the better test) picks a random goal on the map (at least 5 m away, free in
   the static map, 0.9 m of clearance, not at a pallet place or a rack) and walks a route that an A*
@@ -392,7 +393,9 @@ service (`ros_gz_bridge`). Two walkers:
   comes closer than 0.7 m it steps away from it (the direction that makes the distance longest),
   then plans again (before this, a person inside the keep-out zone of a forklift waited 180 s,
   because no route existed from there). It never walks through a forklift. `--seed N` makes the
-  goals repeatable (the timing of a run is not).
+  goals repeatable (the timing of a run is not). It reads the map and the places of the world it
+is started in (`--world`, `--mission-file`; `person_test.py` passes both), so it roams the
+whole hall of any world, also the aisles between the racks of the big hall.
 
 `python3 scripts/person_test.py --mission <name> [--walker person_roamer.py
 --walker-args=--seed=3]` runs the fleet and the person in Gazebo without a window and prints the

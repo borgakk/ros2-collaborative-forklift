@@ -268,7 +268,7 @@ If a file is missing you get: `world:=big: ... does not exist` with the path tha
 | Thing | Where | What to do |
 |---|---|---|
 | Home (parking) poses, also the spawn poses | `src/forklift_fleet/config/fleet.yaml` (`home.forklift_1`, `home.forklift_2`) | inside the hall, on free floor (the floor markings of the homes in the world are 2.8 × 1.4 m) |
-| Walking route of the test person | `scripts/person_walker.py` arguments `--ax --ay --bx --by` (default: along y = 0.8 from x = −7) | `python3 scripts/regress.py ... --walker-args "--ax -15 --bx 15"` for a longer hall |
+| Walking area of the test person | nothing to do: `scripts/person_roamer.py` (the default) takes the free floor from the map of the world | only the old walker `--walker person_walker.py` needs `--walker-args "--ax -15 --bx 15"` (default: along y = 0.8 from x = −7) |
 | Free places to pull over for another robot or a person | automatic from the map | the distance limit `pullover_max_distance: 14.0` m in `fleet.yaml` is enough for halls up to about 25 m |
 | Waiting distance at home | `home_wait_radius: 8.0` m in `fleet.yaml` | grow it with the hall if the robots park too early |
 | Zones around the places | automatic from the mission file (`zone_radius: 2.0` m) | none |

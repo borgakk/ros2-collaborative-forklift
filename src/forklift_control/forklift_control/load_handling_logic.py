@@ -167,6 +167,20 @@ def turn_command(err, max_angular, gain=2.0, min_angular=0.08):
     return max(-max_angular, min(max_angular, w))
 
 
+def face_depth_correction(measured, expected, limit, minimum):
+    """
+    Return the insertion correction (m, + = deeper) from the LiDAR range to a platform face.
+
+    `measured - expected` is the depth error of the localization: the face is that much farther
+    than the map says, so the robot is that much short of where it thinks it is. The result is
+    limited to +/- limit; a difference below `minimum` is noise (0.0).
+    """
+    diff = measured - expected
+    if abs(diff) < minimum:
+        return 0.0
+    return max(-limit, min(limit, diff))
+
+
 def staging_behind(robot, staging, max_lateral=0.35, max_yaw=math.radians(25.0), max_dist=1.2):
     """
     Return True if the staging pose is a short straight reverse behind the robot.

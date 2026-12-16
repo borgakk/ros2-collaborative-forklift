@@ -21,7 +21,8 @@ import os
 import signal
 
 from forklift_control.load_handling_logic import (approach_command, ApproachGains,
-                                                  choose_detection, docking_pose, fork_heights,
+                                                  choose_detection, docking_pose,
+                                                  face_depth_correction, fork_heights,
                                                   holonomic_command, is_aligned, line_errors,
                                                   load_pose_from_qr, load_supported,
                                                   nominal_load_in_base, pickup_heights,
@@ -98,6 +99,8 @@ class LoadHandler(Node):
         self.placement_tol = p('placement_tolerance', 0.15)
         self.placement_yaw_tol = math.radians(p('placement_yaw_tolerance_deg', 8.0))
         self.face_tol = p('platform_face_tolerance', 0.12)
+        self.face_depth_max = p('face_depth_correction_max', 0.10)
+        self.face_depth_min = p('face_depth_correction_min', 0.01)
         self.platform_reach = p('platform_reach', 0.30)
         self.platform_face_margin = p('platform_face_margin', 0.04)
         decel = p('dock_decel', 0.4)
@@ -973,6 +976,15 @@ class LoadHandler(Node):
             if measured is None or abs(measured - expected) > self.face_tol:
                 raise HandlingFailure('DESTINATION_NOT_FOUND', f'platform face expected at '
                                       f'{expected:.2f} m, LiDAR reads {measured}')
+            # The measured face is also the best measure of the depth error of the localization
+            # (AMCL holds a few cm of error where the LiDAR sees few features, for example at the
+            # dock ramps): the load must stand where the platform is, not where the map puts it.
+            depth = face_depth_correction(measured, expected, self.face_depth_max,
+                                          self.face_depth_min)
+            if depth:
+                dock = dock.compose(Pose2D(depth, 0.0, 0.0))
+                log.info(f'insertion corrected by {100 * depth:+.1f} cm: the platform face is '
+                         f'{100 * (measured - expected):+.1f} cm from the map value (LiDAR)')
             err = line_errors(robot, dock)
             log.info(f'placement alignment: lateral {err.lateral * 100:.1f} cm, '
                      f'heading {math.degrees(err.heading):.1f} deg')

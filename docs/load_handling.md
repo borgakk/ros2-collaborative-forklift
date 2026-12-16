@@ -146,9 +146,14 @@ or a last QR measurement nearer to the pallet.
 * **Blind last insertion:** the last 1.1 m approximately uses only odometry. If the pallet moved
   after the last QR measurement, the forks meet it with an alignment error. Only the stall
   check finds a collision.
-* **The placement alignment uses AMCL** (3–8 cm). Only the LiDAR face range checks it. The
-  0.2 m lateral margin of the platform is sufficient for this error, but the platform has no
-  visual fiducial.
+* **The placement alignment uses AMCL** (3–8 cm). The LiDAR face range checks it, and it
+  corrects the **depth**: the difference between the measured and the mapped face range is the
+  depth error of the localization, and the insertion is lengthened or shortened by it
+  (`face_depth_correction_max` 0.10 m; below `face_depth_correction_min` 0.01 m it is noise).
+  In the big hall this removed a systematic 6–9 cm shallow placement of `forklift_1` at the dock
+  ramps (`big_out` x4: 4/4 within 10 cm, before 3/4). The **lateral** error (about +5 cm at the
+  ramps, AMCL has few features in x there) is not corrected. The 0.2 m lateral margin of the
+  platform is sufficient for it, but the platform has no visual fiducial.
 * **One load type** (dimensions from the mission configuration), except the big joint load of
   the two-robot carry. One pallet on each platform. The two-level racks hold one pallet on each
   deck (refer to [racks.md](racks.md)).

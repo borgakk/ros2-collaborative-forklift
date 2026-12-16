@@ -39,6 +39,7 @@ from forklift_task_manager.mission_fsm import (MANIPULATION, Mission, Outcome,
                                                PICKUP_PHASES, PLACE_PHASES, S)
 from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped, TwistStamped
 from nav2_msgs.action import NavigateToPose
+from nav2_msgs.msg import SpeedLimit
 from nav_msgs.msg import Odometry
 from rcl_interfaces.msg import Parameter, ParameterType, ParameterValue
 from rcl_interfaces.srv import SetParameters
@@ -94,6 +95,11 @@ class MissionManager(Node):
         self.max_yaw_var = p('max_yaw_variance', 0.05)           # rad^2
         self.detect_window = p('detect_window', 6.0)
         self.nav_timeout = p('navigation_timeout', 400.0)
+        # Nav2 speed (percent of the normal speed) for a box of a joint load. At the normal speed
+        # (1.0 / 1.3 m/s since 2026-12-13) the leader stopped 10 cm and 4 deg off its staging
+        # pose, and its camera could not decode the QR code (BOX_NOT_VISIBLE in most carry runs).
+        # With the speeds from before (0.8 / 1.0 m/s, 80 %), 10 of 10 runs worked.
+        self.joint_speed_percent = p('joint_navigation_speed_percent', 80.0)
         self.skill_timeout = p('skill_timeout', 400.0)
         self.retry_delay = p('retry_delay', 2.0)
         self.record_dir = os.path.expanduser(p('record_dir', '~/.ros/forklift_missions'))
@@ -123,6 +129,8 @@ class MissionManager(Node):
         self.status_pub = self.create_publisher(MissionStatus, 'mission/status', latched)
         # tells the load handler to move the forks during the navigation
         self.prepare_pub = self.create_publisher(String, 'handling/prepare', 10)
+        # the speed limit of Nav2 (controller_server of the same namespace; 0.0 = no limit)
+        self.speed_limit_pub = self.create_publisher(SpeedLimit, 'speed_limit', 10)
 
         self.nav = ActionClient(self, NavigateToPose, 'navigate_to_pose')
         self.pickup = ActionClient(self, PickupLoad, 'handling/pickup')
@@ -753,8 +761,18 @@ class MissionManager(Node):
     async def do_return_home(self, state, goal_handle):
         return await self.navigate(self.mission.home, state, goal_handle)
 
+    def limit_speed_for(self, box):
+        """Limit the speed of Nav2 for a box of a joint load; remove the limit for any other."""
+        joint = bool(box) and self.mission.joint_of(box) is not None
+        msg = SpeedLimit()
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.percentage = True
+        msg.speed_limit = float(self.joint_speed_percent) if joint else 0.0
+        self.speed_limit_pub.publish(msg)
+
     async def navigate(self, pose, state, goal_handle, hold_when=None, resume_when=None):
         """Drive to the pose with Nav2; `hold_when` stops it until `resume_when` is true."""
+        self.limit_speed_for(self.fsm.current_box)
         goal = NavigateToPose.Goal(pose=PoseStamped())
         goal.pose.header.frame_id = 'map'
         goal.pose.header.stamp = self.get_clock().now().to_msg()

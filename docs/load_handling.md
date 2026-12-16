@@ -150,6 +150,8 @@ or a last QR measurement nearer to the pallet.
   corrects the **depth**: the difference between the measured and the mapped face range is the
   depth error of the localization, and the insertion is lengthened or shortened by it
   (`face_depth_correction_max` 0.10 m; below `face_depth_correction_min` 0.01 m it is noise).
+  Not for a joint load: the two robots measure different corrections and drive in step, so a
+  different insertion pushed the rigid load (`carry`: 0.16 m placement error).
   In the big hall this removed a systematic 6–9 cm shallow placement of `forklift_1` at the dock
   ramps (`big_out` x4: 4/4 within 10 cm, before 3/4). The **lateral** error (about +5 cm at the
   ramps, AMCL has few features in x there) is not corrected. The 0.2 m lateral margin of the

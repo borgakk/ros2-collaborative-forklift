@@ -46,7 +46,7 @@ def box(name, size, pose, color):
 
 
 def person_sdf(x, y, name=PERSON):
-    """A block figure 1.65 m high. The legs are 0.18 m thick: one cluster in the LiDAR plane."""
+    """Return a block figure 1.65 m high. The legs are 0.18 m thick: one cluster in the LiDAR plane."""
     jeans, shirt, skin = '0.1 0.2 0.6 1', '0.9 0.45 0.05 1', '0.95 0.8 0.2 1'
     parts = [box('leg_l', '0.18 0.18 0.8', '0 0.10 0.4 0 0 0', jeans),
              box('leg_r', '0.18 0.18 0.8', '0 -0.10 0.4 0 0 0', jeans),

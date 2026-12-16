@@ -979,8 +979,11 @@ class LoadHandler(Node):
             # The measured face is also the best measure of the depth error of the localization
             # (AMCL holds a few cm of error where the LiDAR sees few features, for example at the
             # dock ramps): the load must stand where the platform is, not where the map puts it.
-            depth = face_depth_correction(measured, expected, self.face_depth_max,
-                                          self.face_depth_min)
+            # (not for a joint load: the two robots measure different corrections, but the load
+            # is rigid and they drive in step, so a different insertion would push it along)
+            depth = 0.0 if self.mission.joint_of(box.box_id) is not None else \
+                face_depth_correction(measured, expected, self.face_depth_max,
+                                      self.face_depth_min)
             if depth:
                 dock = dock.compose(Pose2D(depth, 0.0, 0.0))
                 log.info(f'insertion corrected by {100 * depth:+.1f} cm: the platform face is '

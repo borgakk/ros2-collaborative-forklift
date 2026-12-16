@@ -178,7 +178,7 @@ class Roamer:
                                'r1state', 'r2x', 'r2y', 'r2yaw', 'r2state'])
 
     def start_position(self):
-        """A free place, far from the homes (the robots start there)."""
+        """Return a free place, far from the homes (the robots start there)."""
         homes = [(-6.0, 0.0), (5.0, 0.0)]
         while True:
             p = (self.rng.uniform(self.planner.x0, self.planner.x1),

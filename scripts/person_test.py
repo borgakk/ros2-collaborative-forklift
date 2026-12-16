@@ -134,7 +134,7 @@ def main():
     parser.add_argument('--out', default='', help='output directory')
     parser.add_argument('--walker-args', default='', help='more arguments of the person script')
     parser.add_argument('--people', type=int, default=3,
-                        help='number of people (only the roamer: each one has its own goals)')
+                        help='number of people, 0 for none (only the roamer: each one has its own goals)')
     parser.add_argument('--walker', default='person_roamer.py',
                         help='person_roamer.py (random goals in the whole hall) or '
                              'person_walker.py (to and fro on one line)')
@@ -159,7 +159,7 @@ def main():
         stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT, start_new_session=True)
     time.sleep(3.0)
     roamer = 'roamer' in args.walker
-    count = max(1, args.people) if roamer else 1
+    count = max(0, args.people) if roamer else 1
     seed0 = int(time.time()) % 100000
     walkers, person_csvs = [], []
     for i in range(count):
@@ -206,7 +206,7 @@ def main():
         print('mission: no record in time')
     contact = (analyse([c for c in person_csvs if c.exists()], log)
                if person_csv.exists() else None)
-    ok = record is not None and contact == 0.0
+    ok = record is not None and (contact == 0.0 or count == 0)
     print('RESULT:', 'PASS (the person never was inside a forklift)' if ok else 'FAIL')
     sys.exit(0 if ok else 1)
 

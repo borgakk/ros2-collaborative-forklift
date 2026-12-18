@@ -387,8 +387,8 @@ Do not do these alone; the code has limits that are not in the yaml:
   the rack decks are the existing example: `docs/racks.md`).
 * A load that is **not 0.8 × 0.8 m** (`load.pallet`, `load.box`, `load.mass`) or heavier than
   30 kg (75 kg shared by two robots): these are the loads that were tested.
-* **More than two robots**, or a joint load carried by other robots than forklift_1 and
-  forklift_2 (the roles: forklift_1 leads).
+* A joint load carried by other robots than forklift_1 and forklift_2 (the roles: forklift_1
+  leads).
 * A hall with narrow places (< 3.2 m aisles, < 1.7 m turning space near a place), or halls
   with obstacles in the middle.
 * Changing a robot's `home` so that the home is not in front of free floor.

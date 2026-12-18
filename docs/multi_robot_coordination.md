@@ -61,7 +61,7 @@ single-robot values.
 then starts one more `robot.launch.py`. The allocator, the registry and the conflict checks
 are written for N robots. The allocation examines all the possible plans, so its cost
 increases as robots^tasks. This is satisfactory for small fleets. No other change is
-necessary. This is not tested with three robots.
+necessary.
 
 ### Namespaces and TF
 

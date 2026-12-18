@@ -75,7 +75,11 @@ pose, from `sim.launch.py`; for `multi_sim.launch.py`, the home pose of each rob
   footprint along the path. For a box of a **joint load** the mission node limits Nav2 to 80 % of this
   (`joint_navigation_speed_percent`, topic `speed_limit`, removed for any other box): at the full
   speed the leader stopped 10 cm / 4 deg off its staging pose and its camera could not decode the
-  QR code (`BOX_NOT_VISIBLE`, most `carry` runs without people); at the old speeds 10 of 10 worked. The standard and the high-lift robot use these values. The Mecanum
+  QR code (`BOX_NOT_VISIBLE`, most `carry` runs without people); at the old speeds 10 of 10 worked.
+  The same 80 % limit (`loaded_navigation_speed_percent`) applies while a robot **carries** a
+  load (between a pickup and the placement of the box): in the big hall, one load fell from
+  the forks on a long drive at the full speed (1 of 4 runs), and the 80 % limit costs only about
+  10 to 20 % of the time (249 to 292 s, against 232 to 266 s at the full speed and 444 s at the old speeds). The standard and the high-lift robot use these values. The Mecanum
   robot gets its own limits and the MPPI controller with the Omni motion model (1.3 m/s) from the
   `navigation:` section of `forklift_mecanum.yaml` (refer to [robot_model.md](robot_model.md)).
 * **Planner `GridBased`** (default): Smac 2D on a global costmap. This costmap has a 16-sided
@@ -117,7 +121,13 @@ pose, from `sim.launch.py`; for `multi_sim.launch.py`, the home pose of each rob
   Jazzy lifecycle manager has no timeout and no retry. Thus localization did not become active.
   The starter reads the state of each node again after each request and tries again. A lost
   reply does not stop it. The starter does not use Nav2 bond monitoring. To restart nodes,
-  start the launch again.
+  start the launch again. A node is ACTIVE only after two reads in a row (0.5 s apart), and a
+  node that is not ACTIVE after `stall_timeout` (30 s) makes the starter examine the nodes
+  before it again. Reason: in one big-hall launch (2026-12-18), the starter read
+  "controller_server: active" 3 s after the start, but that node never configured; then
+  `bt_navigator` could not find `follow_path` and was activated again every 10 s, and the mission
+  did not start (1500 s). The cause of the wrong answer is not known (a wrong or old service
+  response is the probable reason).
 
 ## 4. Staging poses
 The mission configuration gives the staging poses (`MissionConfig.pickup_staging /
@@ -151,7 +161,7 @@ against the URDF and the pallet dimensions, the global costmap polygon, the `For
 configuration, self-filter geometry, stamped command chain, speed limits, frames, map alignment,
 clear aisles, no loads in the map, and turn space at each staging pose. Other tests in the
 package: `test_robot_type_footprints.py` (15 tests, Mecanum footprints),
-`test_joint_footprint.py` (8 tests, formation polygon) and `test_lifecycle_starter.py` (3 tests).
+`test_joint_footprint.py` (8 tests, formation polygon) and `test_lifecycle_starter.py` (6 tests).
 
 ### Localization spikes: the cause was the EKF, not AMCL
 Full-suite runs showed temporary localization errors of 16–19 cm at home during the first

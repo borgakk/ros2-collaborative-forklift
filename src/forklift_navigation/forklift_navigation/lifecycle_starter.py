@@ -12,6 +12,15 @@ without a response), it reads the real state of the node again with get_state. I
 necessary, it tries again. Because it reads the state again, a new try is safe: usually,
 a transition with a lost response already occurred.
 
+A single ACTIVE answer is not enough. In one run of 25 big-hall launches, the starter read
+"controller_server: active" 3 s after the process started, although that node was never
+configured (its log had no "Configuring"; the other robot's node had it). A wrong or stale
+response is the probable cause. bt_navigator then could not find the action server
+follow_path, it was activated again every 10 s, and the mission never started. Therefore:
+  - a node is ACTIVE only if two reads in a row (confirm_delay apart) show ACTIVE;
+  - if a node is not ACTIVE after stall_timeout, the node examines the nodes before it in the
+    sequence again (and brings up each one that is not ACTIVE), then tries again.
+
 After the startup, the node continues to supervise (supervise_period). If a managed node
 is in a state that is not ACTIVE, the node sets it to ACTIVE again (a respawned process
 starts UNCONFIGURED). One time, the planner_server of Nav2 had a segfault during configure
@@ -90,10 +99,14 @@ def refresh_clients(node, name, clients):
     node.get_logger().warn(f'{name}: service clients created again after lost responses')
 
 
-def bring_up(node, name, clients, request_timeout, deadline):
-    """Set a node to ACTIVE. `clients` is the dict name -> (get_state, change_state) clients."""
+def bring_up(node, name, clients, request_timeout, deadline, confirm_delay=0.5):
+    """Set a node to ACTIVE. `clients` is the dict name -> (get_state, change_state) clients.
+
+    ACTIVE must be read two times in a row, `confirm_delay` apart (see the module docstring).
+    """
     log = node.get_logger()
     watchdog = ReplyWatchdog()
+    seen_active = False
     while time.monotonic() < deadline:
         get_state, change = clients[name]
         if not (get_state.wait_for_service(timeout_sec=1.0) and
@@ -108,8 +121,15 @@ def bring_up(node, name, clients, request_timeout, deadline):
         watchdog.answered()
         current = state.current_state.id
         if current == State.PRIMARY_STATE_ACTIVE:
-            log.info(f'{name}: active')
-            return True
+            if seen_active:
+                log.info(f'{name}: active')
+                return True
+            seen_active = True
+            time.sleep(confirm_delay)
+            continue
+        if seen_active:
+            log.warn(f'{name}: first read was ACTIVE, now {state.current_state.label}')
+        seen_active = False
         transition = TRANSITION_FOR.get(current)
         # the transition is in progress or the node is finalized: wait and examine again
         if transition is None:
@@ -124,6 +144,14 @@ def bring_up(node, name, clients, request_timeout, deadline):
             time.sleep(1.0)
     log.error(f'{name}: not active before the deadline')
     return False
+
+
+def recheck(node, names, clients, request_timeout, deadline):
+    """Examine the nodes `names` again. Bring up each one that is not really ACTIVE."""
+    ok = True
+    for name in names:                  # all of them, also after a node that failed
+        ok = bring_up(node, name, clients, request_timeout, deadline) and ok
+    return ok
 
 
 def supervise(node, names, clients, request_timeout, period, bring_up_timeout):
@@ -203,6 +231,8 @@ def main(args=None):
     names = node.declare_parameter('node_names', ['']).value
     request_timeout = node.declare_parameter('request_timeout', 5.0).value
     total_timeout = node.declare_parameter('total_timeout', 180.0).value
+    # a node that is not ACTIVE after this time: examine the nodes before it again
+    stall_timeout = node.declare_parameter('stall_timeout', 30.0).value
     give_start_pose = node.declare_parameter('set_initial_pose', False).value
     # dynamic typing: launch arguments such as x:=0 arrive as integers
     pose = [float(node.declare_parameter(k, 0.0, ParameterDescriptor(dynamic_typing=True)).value)
@@ -217,16 +247,20 @@ def main(args=None):
     clients = {name: make_clients(node, name) for name in names}
     ok = True
     try:
-        deadline = time.monotonic() + total_timeout
         # the sequence is important (for example, map_server before amcl)
-        for name in names:
+        for index, name in enumerate(names):
             # Never give up: a robot without Nav2 is useless, and a restart of the process is
-            # not configured. After a deadline, the clients are created again and the node is
-            # tried again.
-            while not bring_up(node, name, clients, request_timeout, deadline) and rclpy.ok():
-                node.get_logger().error(f'{name}: not active; trying again with new clients')
+            # not configured. After stall_timeout, the nodes before this node are examined
+            # again (one of them can have a wrong ACTIVE state, and this node then cannot
+            # find its servers), the clients are created again, and the node is tried again.
+            while not bring_up(node, name, clients, request_timeout,
+                               time.monotonic() + stall_timeout) and rclpy.ok():
+                node.get_logger().error(
+                    f'{name}: not active after {stall_timeout:.0f} s; examining '
+                    f'{", ".join(names[:index]) or "no node"} again, then trying again')
                 refresh_clients(node, name, clients)
-                deadline = time.monotonic() + total_timeout
+                recheck(node, names[:index], clients, request_timeout,
+                        time.monotonic() + stall_timeout)
         if ok:
             node.get_logger().info(f'all managed nodes active: {", ".join(names)}')
             if give_start_pose:

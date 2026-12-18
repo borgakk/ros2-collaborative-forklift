@@ -13,14 +13,14 @@ Pull Request as the work it describes.
 
 Do not move an item to ✅ until a team member has run it. A README claim is not a test.
 
-## Status in one view (2026-12-07)
+## Status in one view (2026-12-18)
 
 | Scenario | State | Where |
 |---|---|---|
 | A: individual transport | Done. Allocation by capability (mass, lift height) and time; two robot types; racks with two levels. | `multi_robot_coordination.md`, `racks.md` |
 | B: pallet handover | **Not done.** There is no transfer station. | |
-| C: cooperative oversized load | Done in simulation: both forklifts carry one 2.4 m, 75 kg load (`world:=open mission:=carry`), with retries; 5 of 6 regression runs pass. | `two_robot_carry.md` |
-| D: dynamic obstacles | Done for one walking test person (a block figure that the LiDAR senses): the robots stop, pull over and continue. Many people and running people are not tested. | `multi_robot_coordination.md` |
+| C: cooperative oversized load | Done in simulation: both forklifts carry one 2.4 m, 75 kg load (`world:=open mission:=carry`), with retries; without people 6 of 6 regression runs pass, with 3 roaming people 17 of 20 (80 % Nav2 speed limit for joint loads). | `two_robot_carry.md` |
+| D: dynamic obstacles | Done for walking test persons (block figures that the LiDAR senses): the robots stop, pull over and continue; regression runs use 3 roaming persons. Running people are not tested. | `multi_robot_coordination.md` |
 | Tools for the next group | A how-to for new places and a bigger hall; a regression check with one command (`scripts/regress.py`). | `adding_places_and_maps.md`, `testing.md` |
 
 The phase lists in section 7 are the history of the plan. The boxes that stay open are listed
@@ -149,7 +149,7 @@ The team: Can Karaağaoğlu, Borga Kasapoğlu, İrem Katrağ and Emre Yüksel (M
 
 ### Phase 2: Heterogeneous forklifts (Member 2)
 - [x] Per-robot parameter overlay and selection in `robot.launch.py` (`robot_type:=`, `forklift_mecanum.yaml`, `forklift_high_lift.yaml`); [x] selection from `fleet.yaml` in `multi_sim.launch.py` (`robot_type.<id>`)
-- [x] Different max speeds per robot (the Mecanum robot: Nav2 1.3 m/s, standard 1.0 m/s; raised on 2026-12-13 from 1.0 and 0.8, with more wheel friction: 1.2 on the wheels, the floor and the Mecanum contact, 0.8 on the forks, 1.0 on the loads; not yet measured in a full suite); [x] the pickup/place approach speeds depend on the robot type (`load_handler` block of `forklift_mecanum.yaml`)
+- [x] Different max speeds per robot (the Mecanum robot: Nav2 1.3 m/s, standard 1.0 m/s; raised on 2026-12-13 from 1.0 and 0.8, with more wheel friction: 1.2 on the wheels, the floor and the Mecanum contact, 0.8 on the forks, 1.0 on the loads; measured in regression runs on 2026-12-17/18 (see `testing.md`): Nav2 is limited to 80 % for joint loads and while a robot carries a load); [x] the pickup/place approach speeds depend on the robot type (`load_handler` block of `forklift_mecanum.yaml`)
 - [x] High-lift robot: `max_travel` 2.0 m, mast 2.85 m, heavier counterweight, lift effort checked; [x] it places on the upper rack decks at 1.30 m (`racks`, `racks_east`); [ ] the static `east_rack` model (shelves at 1.0 m and 1.8 m) is used by no mission
 - [x] Fast robot: lift range 0.45 m and rated load 150 kg
 - [x] Payload capacity is a parameter in the physics (lift actuator effort, `rated_load`); [x] use it in the allocator (`max_load_kg`, `max_lift_height`; the mission has one load mass so far)
@@ -167,6 +167,7 @@ The team: Can Karaağaoğlu, Borga Kasapoğlu, İrem Katrağ and Emre Yüksel (M
 - [x] Generate repeated objects with a script instead of copying SDF by hand (`generate_load_models.py`, `make_open_world.py`)
 - [x] New saved maps (`warehouse_open`, `warehouse_columns`); both robots navigate them (`docs/adding_places_and_maps.md`)
 - [x] Check that loads can really be picked up and placed on each shelf height (racks mission)
+- [x] A big 30 x 32 m hall with a dock and rack aisles (`world:=big`, missions `big`, `big_out`, `big_carry`) and stock boxes, merged into `main` on 2026-12-18
 
 ### Phase 4: Task allocation (Member 1)
 - [x] Capability model: speed, handling time, lift height, payload for each robot (`fleet.yaml`)
@@ -187,7 +188,7 @@ The team: Can Karaağaoğlu, Borga Kasapoğlu, İrem Katrağ and Emre Yüksel (M
 
 ### Phase 6: Dynamic obstacles and evaluation (Member 4)
 - [x] Check what Gazebo Actors do: we use a block figure (one model) that the LiDAR senses, moved by `scripts/person_walker.py`
-- [x] A walking worker on aisle and crossing routes; [ ] running workers and several people
+- [x] A walking worker on aisle and crossing routes; [x] several (3) roaming people in the regression runs; [ ] running workers
 - [x] Detection by LiDAR and the reaction (stop, pull over, continue) in the fleet layer
 - [x] Repeated experiments with CSV and plots (`scripts/run_experiments.py`, `scripts/regress.py`)
 - [ ] Plots and a results table for the report
@@ -197,7 +198,7 @@ The team: Can Karaağaoğlu, Borga Kasapoğlu, İrem Katrağ and Emre Yüksel (M
 - [ ] More advanced cooperative controller (MPC)
 - [ ] Extra warehouse scenarios
 
-### 7a. What stays open (2026-12-07)
+### 7a. What stays open (2026-12-18)
 
 The project runs in simulation only. Real robots and VDA 5050 are not part of the plan.
 
@@ -224,7 +225,8 @@ The project runs in simulation only. Real robots and VDA 5050 are not part of th
       The shutdown check accepts it with a warning; the cause is in ros_gz_bridge.
 - [ ] A long regression run (15 to 20 runs) of `mission:=carry`, and a comparison of 2, 3 and 4 m
       for `human_close_memory` (the 3 m come from 6 runs).
-- [ ] Running workers, several people, and the rate of false stops in a long run.
+- [ ] Running workers, and the rate of false stops in a long run (3 roaming people are in the regression runs).
+- [ ] Lateral AMCL bias of +5 to +6 cm at the big-hall dock ramps (not corrected; the insertion depth is). The leader of the joint carry sometimes stops at a wrong staging pose and the retries look again from the same place. A joint load shifted 10 to 18 cm after a placement (about 1 of 20 runs with people). Details: [testing.md](testing.md).
 - [ ] The largest localization error of one run was 29 cm / 7 deg (forklift_2, outside the carry);
       the cause is not known. Only one run was measured.
 - [ ] Gazebo freezes now and then; the cause is not known.

@@ -36,6 +36,37 @@ experiments, guard) 26: all pass. The Gazebo tests (`test_sim_*`) were not run a
 version; the joint carry is checked with `scripts/regress.py` instead (see `two_robot_carry.md`).
 The results below are from the multi-forklift version of 2026-10-29.
 
+## Regression runs on 2026-12-17 and 2026-12-18 (speeds, depth correction, big hall)
+
+`scripts/regress.py` (headless, small hall and big hall, `--people 3` roaming test persons
+unless a row says no people). The Gazebo test files (`test_sim_*`) were **not** run again.
+
+| Check | Result | Notes |
+|---|---|---|
+| `carry`, speed 1.0 / 1.3 m/s, no people | 1 of 6 | forklift_1 stops 10 cm / 4 deg off its staging pose: `BOX_NOT_VISIBLE` |
+| `carry`, old speeds 0.8 / 1.0 m/s, no people | 10 of 10 | 135 to 145 s |
+| `carry`, 80 % limit for joint loads, no people | 6 of 6 | 151 to 166 s |
+| `carry`, 80 % limit, 3 people | 17 of 20 (5/6, 7/8, 5/6) | failures: a 14.8 cm placement shift once; a test person boxed in for 460 s once (test tool, solved); the leader at a wrong staging pose once |
+| `racks`, 3 people | 5 of 6 (two series) | the failure was a test person boxed in a wall pocket for 500 s (test tool; the roamer now squeezes past) |
+| `big_out`, full new speed, 3 people | 2 of 4 | ramp error 11.6 cm (AMCL bias, see below); one load fell from the forks during a 440 s drive |
+| `big_out`, old speed | 1 of 1 | 444 s, against 232 to 266 s at the new speed (not repeated) |
+| `big_out`, new speed + 80 % limit while carrying, 3 people | 3 of 4 | 249 to 292 s, errors 5.4 to 6.8 cm; the failed run never started (Nav2 `bt_navigator` did not activate: see the table of failures) |
+
+Decision: new speeds, with an 80 % limit for joint loads and while a load is carried
+([navigation.md](navigation.md)). Only a few runs for each row: the numbers show the direction,
+not a failure rate.
+
+Other results of the same days:
+
+* **Ramp placement error (big hall).** Ground truth minus AMCL is about +5 to +6 cm in x at the
+  dock ramps for both robots (+6 cm in y for forklift_1), so the camera measures the box in the
+  same wrong frame (6 to 11.9 cm against the 10 cm limit). `sigma_hit` 0.1 did not help. The
+  insertion depth is now corrected with the LiDAR range to the platform face
+  (`face_depth_correction`, limit 0.10 m, not for joint loads, where it pushed the rigid load:
+  0.16 m error). `big_out` with it: 4 of 4, at most 8.3 cm. The lateral error is not corrected.
+* **Unit tests:** `forklift_control` 40 tests of `test_load_handling_logic.py`, `forklift_navigation`
+  `test_lifecycle_starter.py` 6; flake8 and pep257 of the changed packages are clean.
+
 ## Full suite on 2026-12-07 (after the joint-carry work)
 
 `colcon test` of `forklift_test` with the Gazebo tests: 21 test files in about 30 min, **714 tests,
@@ -108,6 +139,7 @@ includes the body, the rear LiDAR housing and the fork tines.
 | `place` immediately after `pickup` put the box 1.26 m from the target | the docking controller moved 4.7 m (no planning) | the skills first move to the staging pose with Nav2; 3 m docking limit | same request: 3.8 cm |
 | 2nd box: `LIFT_FAILED` | in Gazebo, a lift on its lower hard stop gets stuck when the robot moves | park at the insertion height | occurred 2/2; 0/2 when parked at 0.02 m |
 | the bringup stopped, the test did not start | `planner_server` had a segfault in configure (in Nav2) | respawn the Nav2 servers, lifecycle_starter monitors them | SIGSEGV sent: recovered 3/3, then navigation was successful |
+| (big hall, `big_out`) the mission never started, 1500 s | the starter read `controller_server: active` 3 s after the start, but that node was never configured; `bt_navigator` then repeated "Action server follow_path not available" every 10 s | ACTIVE only after two reads in a row; after `stall_timeout` the nodes before the stalled one are examined again (`lifecycle_starter.py`) | once in the big-hall runs of 2026-12-18. After the change: 3 normal launches; not measured over a long series |
 | BOX_B placed 10.7 cm from the target (limit 10) | variation: AMCL (≤ 8 cm) + insertion depth (≤ 6 cm) | **not fully solved**, refer to the open problems | next two runs: ≤ 3.7 cm |
 | pickup accepted with a load on the forks | no guard | `INVALID_REQUEST` | test_8 |
 | test_7 thought that the robot points to an incorrect box | not correct after the navigate-first change | new test: remote pickup | test_7 |
@@ -136,6 +168,8 @@ includes the body, the rear LiDAR housing and the fork tines.
 ## Open problems
 
 1. **Placement accuracy: 0.5–10.7 cm in 19 placements, measured against ground truth**
+   (small hall, 2026-12; in the big hall the ramps add an AMCL bias of +5 to +6 cm, see the
+   results of 2026-12-18; the insertion depth is now corrected with the LiDAR)
    (median ≈ 3 cm; one is more than the 10 cm limit of the mission test). The causes are AMCL
    (3–8 cm at the shelves) and the insertion depth (ground truth 0.80–0.86 m on the forks). The
    estimate of the robot for the load on the forks is nominal, because it comes from the

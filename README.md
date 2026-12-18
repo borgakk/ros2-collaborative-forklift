@@ -182,7 +182,7 @@ Read [docs/architecture.md](docs/architecture.md) for the layers and the topic c
 | Design | [architecture.md](docs/architecture.md), [system_design.md](docs/system_design.md), [coordinate_frames.md](docs/coordinate_frames.md) |
 | Robots and sensors | [robot_model.md](docs/robot_model.md), [sensor_setup.md](docs/sensor_setup.md), [perception.md](docs/perception.md) |
 | Navigation and handling | [navigation.md](docs/navigation.md), [load_handling.md](docs/load_handling.md), [racks.md](docs/racks.md), [mission.md](docs/mission.md) |
-| Fleet | [multi_robot_coordination.md](docs/multi_robot_coordination.md), [two_robot_carry.md](docs/two_robot_carry.md) |
+| Fleet | [multi_robot_coordination.md](docs/multi_robot_coordination.md), [two_robot_carry.md](docs/two_robot_carry.md), [handover_mission_plan.md](docs/handover_mission_plan.md) (next mission) |
 | Operation | [gazebo_setup.md](docs/gazebo_setup.md), [adding_places_and_maps.md](docs/adding_places_and_maps.md) |
 | Tests and data | [testing.md](docs/testing.md), [experiments.md](docs/experiments.md) |
 | Rules for changes | [CONTRIBUTING.md](CONTRIBUTING.md) |

@@ -202,16 +202,22 @@ The team: Can Karaağaoğlu, Borga Kasapoğlu, İrem Katrağ and Emre Yüksel (M
 
 The project runs in simulation only. Real robots and VDA 5050 are not part of the plan.
 
-**Pallet handover (scenario B)**
-- [ ] Baseline without handover: three high loads (a third high place is needed) go to a far
-      destination, the high-lift robot does it alone. Measure the time with `scripts/regress.py`.
-- [ ] Handover: two legs for one box, the second leg waits for the first, the leg goes to the robot
-      that fits (lift height for the first, speed for the second), the QR check accepts the
-      intermediate destination, a floor transfer station with zone traffic.
-- [ ] Measure the same mission with handover and compare. The estimate is about 25 % faster for
-      three high loads and a 13 m way (230 s against 300 s); it is not measured.
-- [ ] Later: the second robot comes from the other side (a blocked robot): a QR code on both
-      faces of the box.
+**Pallet handover (scenario B): the next task**
+
+Detailed work order: [handover_mission_plan.md](handover_mission_plan.md). In short: three
+pallets stand side by side on the upper deck (1.30 m) of one rack row of the big hall; only the
+high-lift robot reaches them. It takes each pallet to a floor transfer station, and the fast
+Mecanum robot takes it from there to a far destination (the dock ramps). The two legs overlap
+(pipeline).
+- [ ] Floor placement and pickup at a free station (check that the placement skill works without
+      a deck face), with two hand-started single-leg tasks.
+- [ ] Tasks with two legs in the registry (`via` in the mission YAML); leg 2 waits for leg 1.
+- [ ] Leg-aware allocator (lift height for leg 1, speed for leg 2, handover or solo by cost).
+- [ ] QR identity check with the final destination at both legs; zone reservation of the station.
+- [ ] Baseline `solo` (the high-lift robot does the whole trip) and the same mission with
+      handover: at least 5 runs of each, median and range. The estimate of about 25 % less time
+      (230 s against 300 s for 3 loads and 13 m) is **not measured**.
+- [ ] Later: the second robot comes from the other side (a QR code on both faces of the box).
 
 **Reliability**
 - [x] Run the Gazebo tests (`colcon test --packages-select forklift_test`, about 30 min): done on
@@ -231,8 +237,47 @@ The project runs in simulation only. Real robots and VDA 5050 are not part of th
       the cause is not known. Only one run was measured.
 - [ ] Gazebo freezes now and then; the cause is not known.
 
+**Known problems (2026-12-18, each one has evidence in [testing.md](testing.md))**
+- [ ] *Joint carry, staging pose.* In about 2 of 20 runs with people, `forklift_1` stops at a wrong
+      staging pose (10 cm behind, 4 deg off) and its camera does not see the QR code
+      (`BOX_NOT_VISIBLE`). The mission retries look again from the same place. Idea: a retry that
+      drives back and approaches again, or a fine correction after the arrival at the staging pose.
+- [ ] *Load shifted after a placement.* 10 to 18 cm in about 1 of 20 joint-carry runs with people
+      (a person stopped the rear LiDAR during the retreat in one of them). Record the load pose as
+      a time series to find the moment.
+- [ ] *Load fell from the forks* in 1 of 4 `big_out` runs at the full speed (a 440 s drive). Not seen
+      with the 80 % limit while loaded (0 of 3), which is too few runs to be sure.
+- [ ] *Lateral AMCL bias at the big-hall ramps* (+5 to +6 cm in x, +6 cm in y for `forklift_1`). The
+      insertion depth is corrected, the lateral error is not. Ideas: a fiducial on each platform,
+      a better map of the ramps, a lateral check with the side LiDAR.
+- [ ] *Human guard livelock.* In one small-hall `racks` run, `forklift_1` alternated "stop for a
+      person" and "pull over" for 1200 s and never reached its first box (3 people).
+- [ ] *Nav2 start.* A `bt_navigator` start failure (never active) was seen once; the lifecycle
+      starter now confirms ACTIVE with two reads and examines earlier nodes after 30 s, which is
+      verified in 3 normal launches only.
+- [ ] *Fleet estimates are old.* `speed` (0.5 / 0.6 m/s) and `handling_time` in `fleet.yaml` come
+      from 2026-11-26; Nav2 is now at 1.0 / 1.3 m/s. Measure them again (needed for the handover
+      decision).
+- [ ] *The Gazebo test files (`test_sim_*`) were not run after the speed, friction, depth and
+      speed-limit changes* (the last full run was 2026-12-07).
+- [ ] `big` and `big_carry` were not measured again with the new speeds (only `big_out` was).
+- [ ] The test person (`person_roamer.py`) got boxed in twice and was changed twice (sideways step,
+      squeeze mode); that it is solved is not proven.
+
+**Missing features (not started)**
+- [ ] Handover with two legs (see above): the mission of the next task.
+- [ ] Transfer stations, loading zones and delivery zones as places with traffic rules.
+- [ ] Loads with different weights and sizes in the mission YAML (`weight`, `size`, lift height).
+- [ ] More than two robots; the lateral-motion safety of the Mecanum robot.
+- [ ] Running workers.
+- [ ] A fiducial on each platform or a contact sensor at the fork backrest (placement accuracy).
+- [ ] A metrics logger node (task start, end, distance, CSV) and long regression series
+      (15 to 20 runs) for every mission.
+- [ ] A static obstacle mission and narrow aisles where the formation planner matters.
+- [ ] The static `east_rack` model is used by no mission.
+
 **Map and planner**
-- [ ] A large hall (the next group enlarges the map; the handover shows its benefit only there).
+- [x] A large hall (`world:=big`, 30 x 32 m); the handover shows its benefit there ([handover_mission_plan.md](handover_mission_plan.md)).
 - [ ] A narrow aisle where the planner `Formation` shows its benefit: the columns of the normal
       hall (2.7 m apart) are too tight for the formation of 2.5 m, so `world:=columns` has them
       5 m apart.

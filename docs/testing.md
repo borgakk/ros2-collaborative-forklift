@@ -185,3 +185,6 @@ includes the body, the rear LiDAR housing and the fork tines.
    the cause is not known (refer to [multi_robot_coordination.md](multi_robot_coordination.md)).
 5. **Home parking:** 3–8 cm / ~2.5° from home (ground truth). AMCL in the home area, which has
    few features, and the 8 cm / 3.4° goal tolerance limit the accuracy.
+6. **Open since 2026-12-18:** the list of known problems and missing features is in
+   [PROJECT_PLAN.md](PROJECT_PLAN.md) (section 7a), the next mission in
+   [handover_mission_plan.md](handover_mission_plan.md).

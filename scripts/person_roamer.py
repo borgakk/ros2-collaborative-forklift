@@ -170,6 +170,11 @@ class Roamer:
         self.yaw = 0.0
         self.path, self.goal = [], None
         self.state, self.blocked_since, self.rest_until = 'rest', None, 0.0
+        # Squeeze mode: a person who finds no way for `--give-up` s walks closer to the (stopped)
+        # forklifts for a while, as a real one does in a narrow place. Without it, a person in a
+        # pocket at the wall (a rack, a forklift 1.6 m away) waited 500 s and the forklift that
+        # waited for the person stood still with it (racks, 2026-12-18).
+        self.squeeze_until, self.no_goal_since = 0.0, None
         self.goals = 0
         self.log = None
         if args.log:
@@ -197,8 +202,16 @@ class Roamer:
     def robot_list(self):
         return list(self.robots.values())
 
+    def keep(self):
+        """Return the distance (m) to keep from a forklift outline when it plans."""
+        return 0.35 if time.time() < self.squeeze_until else self.args.keep
+
+    def stop_distance(self):
+        """Return the distance (m) to a forklift that stops the person on the route."""
+        return 0.3 if time.time() < self.squeeze_until else self.args.stop
+
     def new_goal(self):
-        blocked = self.planner.blocked_cells(self.robot_list(), self.args.keep)
+        blocked = self.planner.blocked_cells(self.robot_list(), self.keep())
         self.goal, path = self.planner.random_goal(self.rng, self.pos, self.robot_list(), blocked)
         if self.goal is None:
             self.state = 'wait'
@@ -210,7 +223,7 @@ class Roamer:
             f'goal {self.goals}: ({self.goal[0]:.1f}, {self.goal[1]:.1f}), {len(self.path)} points')
 
     def replan(self):
-        blocked = self.planner.blocked_cells(self.robot_list(), self.args.keep)
+        blocked = self.planner.blocked_cells(self.robot_list(), self.keep())
         path = self.planner.plan(self.pos, self.goal, blocked)
         if path is None:
             return False
@@ -227,7 +240,7 @@ class Roamer:
             n = max(1, int(math.dist(p, q) / 0.2))
             for k in range(1, n + 1):
                 x = (p[0] + (q[0] - p[0]) * k / n, p[1] + (q[1] - p[1]) * k / n)
-                if distance_to_robots(x, robots) < self.args.stop:
+                if distance_to_robots(x, robots) < self.stop_distance():
                     return True
                 left -= math.dist(p, q) / n
                 if left <= 0:
@@ -291,10 +304,15 @@ class Roamer:
                 self.new_goal()
             return
         if self.state == 'wait' and self.goal is None:
+            self.no_goal_since = self.no_goal_since or wall
+            if wall - self.no_goal_since > self.args.give_up:
+                self.squeeze_until = wall + 30.0          # no goal reachable: squeeze past
+                self.no_goal_since = None
             self.new_goal()
             return
+        self.no_goal_since = None
         robots = self.robot_list()
-        if robots and distance_to_robots(self.pos, robots) < self.args.stop:
+        if robots and distance_to_robots(self.pos, robots) < self.stop_distance():
             self.retreat(dt)                    # a forklift came close: step away from it
             return
         if self.state == 'retreat':             # far enough: the old goal, if there is a way
@@ -312,6 +330,7 @@ class Roamer:
             self.state = 'wait'
             waited = wall - self.blocked_since
             if waited > self.args.give_up:
+                self.squeeze_until = wall + 30.0          # no way around: squeeze past
                 self.blocked_since, self.goal, self.path = None, None, []
                 self.state = 'rest'
                 self.rest_until = wall

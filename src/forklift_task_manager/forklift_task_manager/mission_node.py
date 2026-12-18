@@ -100,6 +100,10 @@ class MissionManager(Node):
         # pose, and its camera could not decode the QR code (BOX_NOT_VISIBLE in most carry runs).
         # With the speeds from before (0.8 / 1.0 m/s, 80 %), 10 of 10 runs worked.
         self.joint_speed_percent = p('joint_navigation_speed_percent', 80.0)
+        # The same for any robot that carries a load (on the forks): a pallet can slide at the full
+        # speed with hard stops (big_out, 2026-12-18: a load fell from the forks of forklift_1 on a
+        # long drive with people about). An empty robot drives at the full speed.
+        self.loaded_speed_percent = p('loaded_navigation_speed_percent', 80.0)
         self.skill_timeout = p('skill_timeout', 400.0)
         self.retry_delay = p('retry_delay', 2.0)
         self.record_dir = os.path.expanduser(p('record_dir', '~/.ros/forklift_missions'))
@@ -762,12 +766,22 @@ class MissionManager(Node):
         return await self.navigate(self.mission.home, state, goal_handle)
 
     def limit_speed_for(self, box):
-        """Limit the speed of Nav2 for a box of a joint load; remove the limit for any other."""
+        """
+        Limit the speed of Nav2 for a joint load or for a robot that carries a load.
+
+        The limit is removed for an empty robot (0.0 is "no limit" for Nav2).
+        """
         joint = bool(box) and self.mission.joint_of(box) is not None
+        carrying = self.fsm is not None and self.fsm.carrying
         msg = SpeedLimit()
         msg.header.stamp = self.get_clock().now().to_msg()
         msg.percentage = True
-        msg.speed_limit = float(self.joint_speed_percent) if joint else 0.0
+        if joint:
+            msg.speed_limit = float(self.joint_speed_percent)
+        elif carrying:
+            msg.speed_limit = float(self.loaded_speed_percent)
+        else:
+            msg.speed_limit = 0.0
         self.speed_limit_pub.publish(msg)
 
     async def navigate(self, pose, state, goal_handle, hold_when=None, resume_when=None):

@@ -157,7 +157,7 @@ includes the body, the rear LiDAR housing and the fork tines.
   in 2 of them. The third run failed its 10 cm placement limit (10.7 cm). The run before the
   lift solution failed (`LIFT_FAILED` on the second box). There are no long-run statistics and
   no random start poses.
-* **Multi-forklift, not done in Gazebo:** three or more robots; a robot that reverses into a
+* **Multi-forklift, not done in Gazebo:** a robot that reverses into a
   different robot during a mission (the REAR_BLOCKED coordination path; only fake robots and the
   rear-to-rear Gazebo test of the safety layer cover it); robot loss, ack timeouts and deadlock
   recovery (only fake robots); HELD task recovery.

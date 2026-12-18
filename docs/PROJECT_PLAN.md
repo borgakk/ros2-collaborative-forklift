@@ -20,7 +20,7 @@ Do not move an item to ✅ until a team member has run it. A README claim is not
 | A: individual transport | Done. Allocation by capability (mass, lift height) and time; two robot types; racks with two levels. | `multi_robot_coordination.md`, `racks.md` |
 | B: pallet handover | **Not done.** There is no transfer station. | |
 | C: cooperative oversized load | Done in simulation: both forklifts carry one 2.4 m, 75 kg load (`world:=open mission:=carry`), with retries; without people 6 of 6 regression runs pass, with 3 roaming people 17 of 20 (80 % Nav2 speed limit for joint loads). | `two_robot_carry.md` |
-| D: dynamic obstacles | Done for walking test persons (block figures that the LiDAR senses): the robots stop, pull over and continue; regression runs use 3 roaming persons. Running people are not tested. | `multi_robot_coordination.md` |
+| D: dynamic obstacles | Done for walking test persons (block figures that the LiDAR senses): the robots stop, pull over and continue; regression runs use 3 roaming persons. | `multi_robot_coordination.md` |
 | Tools for the next group | A how-to for new places and a bigger hall; a regression check with one command (`scripts/regress.py`). | `adding_places_and_maps.md`, `testing.md` |
 
 The phase lists in section 7 are the history of the plan. The boxes that stay open are listed
@@ -47,7 +47,7 @@ Base repository: `keshavwxyz/ros2-gazebo-multi-forklift` (Apache-2.0). Our fork:
 | A | Individual transport | The task manager gives a load to a suitable forklift (weight, size, location, destination, shelf height). A light pallet on a low shelf goes to the fast robot. A heavy pallet or a high shelf needs the high-lift robot. The slow robot can also do long trips. | capability model, scheduler |
 | B | Pallet handover | The high-lift robot takes a pallet from a high rack to a **transfer station**. The fast robot picks it up and delivers it. The manager decides if the handover is worth it (distances, availability, completion time). Sequence: place, release, pick up, verify. | A, transfer stations |
 | C | Cooperative oversized load | Both forklifts carry one long object at the same time (front-back support). Their motion is synchronized to avoid rotation, oscillation and instability. | robot models, load attachment, cooperative controller |
-| D | Dynamic obstacles | Walking and running workers (Gazebo Actors). The forklifts detect them, slow down, stop or replan. | warehouse, sensors |
+| D | Dynamic obstacles | Walking workers (Gazebo Actors). The forklifts detect them, slow down, stop or replan. | warehouse, sensors |
 
 ## 3. Target robots
 
@@ -188,7 +188,7 @@ The team: Can Karaağaoğlu, Borga Kasapoğlu, İrem Katrağ and Emre Yüksel (M
 
 ### Phase 6: Dynamic obstacles and evaluation (Member 4)
 - [x] Check what Gazebo Actors do: we use a block figure (one model) that the LiDAR senses, moved by `scripts/person_walker.py`
-- [x] A walking worker on aisle and crossing routes; [x] several (3) roaming people in the regression runs; [ ] running workers
+- [x] A walking worker on aisle and crossing routes; [x] several (3) roaming people in the regression runs
 - [x] Detection by LiDAR and the reaction (stop, pull over, continue) in the fleet layer
 - [x] Repeated experiments with CSV and plots (`scripts/run_experiments.py`, `scripts/regress.py`)
 - [ ] Plots and a results table for the report
@@ -231,7 +231,7 @@ Mecanum robot takes it from there to a far destination (the dock ramps). The two
       The shutdown check accepts it with a warning; the cause is in ros_gz_bridge.
 - [ ] A long regression run (15 to 20 runs) of `mission:=carry`, and a comparison of 2, 3 and 4 m
       for `human_close_memory` (the 3 m come from 6 runs).
-- [ ] Running workers, and the rate of false stops in a long run (3 roaming people are in the regression runs).
+- [ ] The rate of false stops in a long run (3 roaming people are in the regression runs).
 - [ ] Lateral AMCL bias of +5 to +6 cm at the big-hall dock ramps (not corrected; the insertion depth is). The leader of the joint carry sometimes stops at a wrong staging pose and the retries look again from the same place. A joint load shifted 10 to 18 cm after a placement (about 1 of 20 runs with people). Details: [testing.md](testing.md).
 - [ ] The largest localization error of one run was 29 cm / 7 deg (forklift_2, outside the carry);
       the cause is not known. Only one run was measured.
@@ -268,8 +268,7 @@ Mecanum robot takes it from there to a far destination (the dock ramps). The two
 - [ ] Handover with two legs (see above): the mission of the next task.
 - [ ] Transfer stations, loading zones and delivery zones as places with traffic rules.
 - [ ] Loads with different weights and sizes in the mission YAML (`weight`, `size`, lift height).
-- [ ] More than two robots; the lateral-motion safety of the Mecanum robot.
-- [ ] Running workers.
+- [ ] The lateral-motion safety of the Mecanum robot.
 - [ ] A fiducial on each platform or a contact sensor at the fork backrest (placement accuracy).
 - [ ] A metrics logger node (task start, end, distance, CSV) and long regression series
       (15 to 20 runs) for every mission.

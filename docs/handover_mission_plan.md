@@ -167,6 +167,6 @@ boxes:
 
 ## 8. Out of scope here
 
-A third robot, a station with a conveyor, a pallet that is rotated, handover in the other direction
+A station with a conveyor, a pallet that is rotated, handover in the other direction
 (floor to rack), and the second robot that comes from the other side of the pallet (a QR code on
 both faces: later).

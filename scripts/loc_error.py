@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """
-Record how far the estimated pose of each forklift (map -> base_footprint, EKF + AMCL) is from
+Record the localization error of each forklift against the simulator ground truth.
+
+How far the estimated pose of each forklift (map -> base_footprint, EKF + AMCL) is from
 the ground truth of the simulator (evaluation only: no robot uses the ground truth).
 
   source scripts/env.sh

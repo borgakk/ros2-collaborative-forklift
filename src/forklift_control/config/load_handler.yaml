@@ -30,7 +30,10 @@ load_handler:
     placement_tolerance: 0.15        # box (that the camera sees) compared with the destination after the placement
     placement_yaw_tolerance_deg: 8.0
     platform_face_tolerance: 0.12    # LiDAR range to the platform face compared with the map value
-    platform_reach: 0.30             # front of the mast upright (x 0.26 + 0.04), below the deck height
+    face_depth_correction_max: 0.10  # the insertion depth of a placement follows the LiDAR range to the platform face:
+                                     # the difference to the map value is the depth error of the localization (limit)
+    face_depth_correction_min: 0.01  # smaller differences are noise
+    platform_reach: 0.30           # front of the mast upright (x 0.26 + 0.04), below the deck height
     platform_face_margin: 0.02       # the insertion stops at this distance from the measured face (was 0.04: the
                                      # pallet stopped about 4-7 cm short of its target)
     detection_timeout: 8.0

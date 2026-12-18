@@ -178,7 +178,7 @@ class Roamer:
                                'r1state', 'r2x', 'r2y', 'r2yaw', 'r2state'])
 
     def start_position(self):
-        """A free place, far from the homes (the robots start there)."""
+        """Return a free place, far from the homes (the robots start there)."""
         homes = [(-6.0, 0.0), (5.0, 0.0)]
         while True:
             p = (self.rng.uniform(self.planner.x0, self.planner.x1),
@@ -263,7 +263,21 @@ class Roamer:
             if d > best_d:
                 best, best_d = (q, a), d
         if best is None:
-            return                              # boxed in: it waits
+            # Boxed in (no step makes the distance longer: a wall or a rack behind the person, the
+            # forklifts in front). A real person would step sideways along the outline and walk
+            # around. Without this, the person stood 0.3 m in front of the carried load for 460 s
+            # and the formation could not go on (carry, run 8 of 2026-12-18).
+            best, best_d = None, here - 0.03
+            for k in range(24):
+                a = 2 * math.pi * k / 24
+                q = (self.pos[0] + 0.3 * math.cos(a), self.pos[1] + 0.3 * math.sin(a))
+                if not self.planner.static_ok.get(self.planner.cell(q), False):
+                    continue
+                d = distance_to_robots(q, robots)
+                if d > best_d:
+                    best, best_d = (q, a), d
+        if best is None:
+            return                              # really boxed in: it waits
         q, a = best
         turn = math.atan2(math.sin(a - self.yaw), math.cos(a - self.yaw))
         self.yaw += max(-4.0 * dt, min(4.0 * dt, turn))

@@ -72,7 +72,10 @@ pose, from `sim.launch.py`; for `multi_sim.launch.py`, the home pose of each rob
 * **Kinematics:** differential drive that turns in position. Regulated Pure Pursuit with
   `use_rotate_to_heading` (first turn, then move), `allow_reversing: false` (the front LiDAR
   cannot see behind the robot), 1.0 m/s (`desired_linear_vel`, was 0.8 until 2026-12-13), collision check of the full
-  footprint along the path. The standard and the high-lift robot use these values. The Mecanum
+  footprint along the path. For a box of a **joint load** the mission node limits Nav2 to 80 % of this
+  (`joint_navigation_speed_percent`, topic `speed_limit`, removed for any other box): at the full
+  speed the leader stopped 10 cm / 4 deg off its staging pose and its camera could not decode the
+  QR code (`BOX_NOT_VISIBLE`, most `carry` runs without people); at the old speeds 10 of 10 worked. The standard and the high-lift robot use these values. The Mecanum
   robot gets its own limits and the MPPI controller with the Omni motion model (1.3 m/s) from the
   `navigation:` section of `forklift_mecanum.yaml` (refer to [robot_model.md](robot_model.md)).
 * **Planner `GridBased`** (default): Smac 2D on a global costmap. This costmap has a 16-sided

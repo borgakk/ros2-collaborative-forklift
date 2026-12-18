@@ -4,7 +4,8 @@ import math
 import pathlib
 
 from forklift_control.load_handling_logic import (approach_command, ApproachGains,
-                                                  docking_pose, fork_heights, is_aligned,
+                                                  docking_pose, face_depth_correction,
+                                                  fork_heights, is_aligned,
                                                   line_errors, load_pose_from_qr,
                                                   load_supported, nominal_load_in_base,
                                                   placement_poses, plausible_load_in_base,
@@ -341,3 +342,15 @@ def test_staging_behind_is_a_short_straight_reverse_on_the_approach_line():
     assert not staging_behind(Pose2D(7.6, -4.55, -math.pi / 2), staging)   # 1 m to the side
     assert not staging_behind(Pose2D(6.6, -4.55, math.pi / 2), staging)    # it faces away
     assert not staging_behind(Pose2D(6.6, -3.9, -math.pi / 2), staging)    # it is there
+
+
+def test_face_depth_correction_follows_the_measured_face_within_limits():
+    # the face is 6 cm farther than the map says: insert 6 cm deeper
+    assert face_depth_correction(1.16, 1.10, 0.10, 0.01) == pytest.approx(0.06)
+    # the face is closer than the map says: insert less
+    assert face_depth_correction(1.05, 1.10, 0.10, 0.01) == pytest.approx(-0.05)
+    # below the minimum it is noise
+    assert face_depth_correction(1.104, 1.10, 0.10, 0.01) == 0.0
+    # limited
+    assert face_depth_correction(1.30, 1.10, 0.10, 0.01) == pytest.approx(0.10)
+    assert face_depth_correction(0.90, 1.10, 0.10, 0.01) == pytest.approx(-0.10)

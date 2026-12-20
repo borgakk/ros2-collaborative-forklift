@@ -68,13 +68,17 @@ robot parameters:
 9. Change the navigation footprint to *loaded*, move back to the staging pose, and send success.
 
 ## Placement sequence
-1. Validate: the destination is present, the destination from the QR code of the box is the
-   same (`DESTINATION_MISMATCH`), and the forks hold a load (`NOT_CARRYING`).
+1. Validate: the destination is present and is the destination of the box **or its transfer
+   station** (`DESTINATION_MISMATCH`), and the forks hold a load (`NOT_CARRYING`).
 2. Lift the forks to the placement height.
 3. Align on the destination pose to the pre-insertion pose. The robot changes the AMCL pose to
    `odom` one time.
 4. **Verify the platform with the LiDAR:** the range to the front face must be in 0.12 m of the
-   value from the map (`DESTINATION_NOT_FOUND`). The scan goes below the lifted pallet.
+   value from the map (`DESTINATION_NOT_FOUND`). The scan goes below the lifted pallet. *A
+   destination on the floor (`surface_height: 0`, a transfer station of a handover) has no
+   platform and no face: this step, the depth correction of step 5 and the insertion limit
+   that the measured face gives are skipped, and the pose of the map is used. The camera check
+   of step 8 stays, and it is what releases the second leg of a handover.*
 5. Move in (with stall detection), then lower the forks to the release height.
 6. **Verify the release:** the load estimate must be less than 5 kg (the platform holds the
    weight). If not, lift the forks again and send `PLACEMENT_NOT_VERIFIED`.
@@ -167,6 +171,11 @@ or a last QR measurement nearer to the pallet.
 * **Pickup from and placement on a rack deck.** The skills use the deck height from the mission
   configuration (`surface_height`, `pickup_heights()`). The camera is on the fork carriage. The
   details are in [racks.md](racks.md).
+* **Transfer stations (handover).** A box with a `via:` station is picked up twice: at its
+  rack deck and later at the station. The goal of the pickup skill carries the place of the
+  leg (`PickupLoad.pickup_id`, empty = the pickup of the mission file), so the fork height,
+  the staging pose and the location check all use the place where the robot actually stands.
+  Details: [handover_mission_plan.md](handover_mission_plan.md).
 * **Joint loads.** For a load that two robots carry, the skills wait for the partner. The result
   code `PARTNER_FAILED` shows that the other robot failed or did not come. Details:
   [two_robot_carry.md](two_robot_carry.md).

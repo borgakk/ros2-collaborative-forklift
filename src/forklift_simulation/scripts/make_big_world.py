@@ -29,8 +29,10 @@ files are kept free: add a mission, run the script again).
 
 The place names: A1..A6, B1..B6, C1..C6, D1..D6 (west to east) and E1..E8, each with _LOW and
 _HIGH (a destination, and PICK_<name> for a pickup at the same deck); IN_1..IN_4 (incoming lanes,
-pickups), OUT_1..OUT_4 (ramps, destinations), PICK_BIG_W/E (wide dock lane) and SHELF_BIG_W/E
-(the two parts of the joint load in the middle bay of the wall rack, lower deck).
+pickups), OUT_1..OUT_4 (ramps, destinations), PICK_BIG_W/E (wide dock lane), SHELF_BIG_W/E
+(the two parts of the joint load in the middle bay of the wall rack, lower deck) and
+TRANSFER_1..2 (handover stations: a marked place on the floor that is a pickup and a
+destination, south-west of rack row A).
 
   python3 src/forklift_simulation/scripts/make_big_world.py            # write the files
   python3 src/forklift_simulation/scripts/make_big_world.py --check    # fail if not current
@@ -71,6 +73,13 @@ BAY_HALF = 0.9              # m from the bay centre to the end of the rack (outs
 ISLAND_X = (-11.0, -8.0, -5.0, 5.0, 8.0, 11.0)          # middle gap 2 * (5.0 - 0.9) = 8.2 m
 WALL_RACK_X = (-12.6, -9.6, -6.6, -3.6, 3.6, 6.6, 9.6, 12.6)
 DOCK_IN_X = (-12.6, -9.6, -6.6, -3.6)
+# Transfer stations of the handover mission (docs/handover_mission_plan.md): marked places on
+# the floor in the open hall, south-west of rack row A and west of the home of forklift_1
+# (-6, 0). The high-lift robot takes a pallet from the upper deck of A1..A3 and puts it here;
+# the fast robot takes it from here to a dock ramp in the east. The QR face looks south, so
+# both robots approach from the south and never stand in the rack aisle.
+TRANSFER_X = (-12.0, -9.0)
+TRANSFER_Y = 3.0
 DOCK_OUT_X = (3.6, 6.6, 9.6, 12.6)
 BIG_WIDTH = 2.8             # wide dock lane of the joint load (2.4 m load)
 PLATFORM = (1.2, 1.0, 0.25)  # x, y, z of a ramp: as the storage platforms of warehouse.sdf
@@ -326,6 +335,8 @@ def floor_model():
               for i, x in enumerate(DOCK_IN_X)]
     marks.append(box('pick_big_marking', 0.0, DOCK_IN_Y, 0.001, BIG_WIDTH, 1.2, 0.001, YELLOW,
                      False))
+    marks += [box(f'transfer_{i + 1}_marking', x, y, 0.001, 1.2, 1.2, 0.001, BLUE, False)
+              for i, (x, y, _) in enumerate(transfer_places().values())]
     # white lines at the sides of the aisle crossings (the 8.2 m middle gaps)
     for y0, y1 in (ISLAND_1, ISLAND_2):
         for x in (-4.1, 4.1):
@@ -386,6 +397,11 @@ def make_world(base_text):
 
 
 # ----------------------------------------------------------------------------- places / mission
+def transfer_places():
+    """Return name -> (x, y, yaw) of the transfer stations (floor, pickup and destination)."""
+    return {f'TRANSFER_{i + 1}': (x, TRANSFER_Y, -1.5708) for i, x in enumerate(TRANSFER_X)}
+
+
 def places():
     """Return (pickups, destinations): name -> (x, y, yaw, surface height or None)."""
     picks, dests = {}, {}
@@ -426,9 +442,16 @@ def mission_yaml():
                   f'{"south" if r.south else "north"}, x = {", ".join(num(x) for x in r.xs)}\n'
                   for r in ROWS)
         + '#   IN_1..4 (floor lanes, pickups) and OUT_1..4 (ramps of 0.25 m) at the south wall\n'
+        + f'#   TRANSFER_1..{len(TRANSFER_X)} (handover stations on the floor, y = '
+        + f'{num(TRANSFER_Y)}): a pickup and a destination\n'
         'extends: warehouse_mission.yaml\n\npickups:\n'
         + ''.join(line(k, v) for k, v in picks.items())
         + '\ndestinations:\n' + ''.join(line(k, v) for k, v in dests.items())
+        + '\n# Transfer stations of a handover: a place on the floor that is a pickup and a\n'
+        '# destination at the same time. A box of a mission reaches one with `via:`\n'
+        '# (warehouse_mission_big_handover.yaml, docs/handover_mission_plan.md).\ntransfers:\n'
+        + ''.join(f'  {k}: {{x: {num(x)}, y: {num(y)}, yaw: {yaw}}}\n'
+                  for k, (x, y, yaw) in transfer_places().items())
         + '\nboxes:\n'
         + ''.join(f'  - {{id: {b}, destination: {d}, pickup: {p}}}\n' for b, p, d in IN_BOXES))
     return text

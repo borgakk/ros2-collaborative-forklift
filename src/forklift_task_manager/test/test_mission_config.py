@@ -315,3 +315,125 @@ def test_the_staging_of_a_joint_part_is_navigated_0_2_m_wider_apart():
 def test_invalid_joint_loads_are_rejected(mutate, message):
     with pytest.raises(MissionConfigError, match=message):
         parse_mission(carry_data(mutate))
+
+
+# ---------------------------------------------------------------- handover (via a station)
+
+def with_station(boxes=None, station=None):
+    """The shipped mission plus a transfer station and boxes that use it."""
+    def change(data):
+        data['transfers'] = station if station is not None else {
+            'TRANSFER_1': {'x': -2.0, 'y': 0.0, 'yaw': -1.5708}}
+        if boxes is not None:
+            data['boxes'] = boxes
+        else:
+            data['boxes'][0]['via'] = 'TRANSFER_1'
+    return mutated(change)
+
+
+def test_a_station_is_a_pickup_and_a_destination_on_the_floor():
+    m = parse_mission(with_station())
+    assert m.transfers == ('TRANSFER_1',)
+    assert m.is_transfer('TRANSFER_1') and m.is_floor_destination('TRANSFER_1')
+    assert 'TRANSFER_1' in m.pickups and 'TRANSFER_1' in m.destinations
+    assert m.pickup_surface_height('TRANSFER_1') == 0.0
+    assert m.destinations['TRANSFER_1'].surface_height == 0.0
+    # the same place, so the robots of both legs stop at the same staging pose
+    assert m.staging_pose(m.pickups['TRANSFER_1']) == m.destination_staging('TRANSFER_1')
+
+
+def test_a_box_with_a_station_has_two_legs_and_one_without_it_has_one():
+    m = parse_mission(with_station())
+    legs = m.legs('BOX_A')
+    assert [(x.index, x.pickup_id, x.destination_id, x.final) for x in legs] == [
+        (1, 'PICK_01', 'TRANSFER_1', False), (2, 'TRANSFER_1', 'SHELF_01', True)]
+    assert all(x.count == 2 for x in legs)
+    assert [x.pickup_id for x in m.legs('BOX_B')] == ['PICK_02']
+    assert m.legs('BOX_B')[0].final
+
+
+def test_leg_zero_is_the_whole_trip_of_one_robot():
+    m = parse_mission(with_station())
+    whole = m.leg('BOX_A', 0)
+    assert (whole.pickup_id, whole.destination_id, whole.final) == ('PICK_01', 'SHELF_01', True)
+    assert m.leg('BOX_A', 1).destination_id == 'TRANSFER_1'
+    assert m.leg_pickup_staging('BOX_A', 2) == m.destination_staging('TRANSFER_1')
+    with pytest.raises(KeyError):
+        m.leg('BOX_A', 3)
+    with pytest.raises(KeyError):
+        m.leg('BOX_B', 2)                      # a box without a station has one leg
+
+
+def test_the_qr_label_names_the_final_destination_on_both_legs():
+    m = parse_mission(with_station())
+    assert m.box('BOX_A').payload == 'BOX_A:SHELF_01'
+    assert m.validate_payload('BOX_A:SHELF_01').valid
+    # the label must not name the station: the second robot would not know where to go
+    assert m.validate_payload('BOX_A:TRANSFER_1').status == 'destination_mismatch'
+
+
+def test_two_boxes_can_share_one_station():
+    boxes = [{'id': 'BOX_A', 'destination': 'SHELF_01', 'pickup': 'PICK_01',
+              'via': 'TRANSFER_1'},
+             {'id': 'BOX_B', 'destination': 'SHELF_03', 'pickup': 'PICK_02',
+              'via': 'TRANSFER_1'}]
+    m = parse_mission(with_station(boxes))
+    assert [m.legs(b)[1].pickup_id for b in m.box_ids] == ['TRANSFER_1', 'TRANSFER_1']
+
+
+@pytest.mark.parametrize('bad, message', [
+    ({'id': 'BOX_A', 'destination': 'SHELF_01', 'pickup': 'PICK_01', 'via': 'SHELF_02'},
+     'is not a transfer station'),
+    ({'id': 'BOX_A', 'destination': 'SHELF_01', 'pickup': 'TRANSFER_1'},
+     'does not start at the transfer station'),
+    ({'id': 'BOX_A', 'destination': 'TRANSFER_1', 'pickup': 'PICK_01'},
+     'not a final destination'),
+])
+def test_a_wrong_station_is_refused(bad, message):
+    with pytest.raises(MissionConfigError, match=message):
+        parse_mission(with_station([bad]))
+
+
+def test_a_station_id_must_be_free_and_on_the_floor():
+    with pytest.raises(MissionConfigError, match='already a pickup or a destination'):
+        parse_mission(with_station(station={'SHELF_01': {'x': 0.0, 'y': 0.0, 'yaw': 0.0}}))
+    with pytest.raises(MissionConfigError, match='on the floor'):
+        parse_mission(with_station(station={
+            'TRANSFER_1': {'x': -2.0, 'y': 0.0, 'yaw': 0.0, 'surface_height': 0.3}}))
+
+
+# ---------------------------------------------------------------- the missions of the big hall
+
+BIG = MISSION_FILE.parent
+
+
+def test_the_handover_mission_of_the_big_hall_has_three_two_leg_boxes():
+    m = load_mission(BIG / 'warehouse_mission_big_handover.yaml')
+    assert m.box_ids == ('BOX_R', 'BOX_S', 'BOX_X')
+    for b in m.boxes:
+        first, second = m.legs(b.box_id)
+        # leg 1: only a high-lift robot reaches the upper deck (1.30 m)
+        assert m.pickup_surface_height(first.pickup_id) == pytest.approx(1.30)
+        assert m.is_floor_destination(first.destination_id)
+        # leg 2: from the floor station to a dock ramp
+        assert m.destinations[second.destination_id].surface_height == pytest.approx(0.25)
+        assert second.destination_id == b.destination
+
+
+def test_the_solo_baseline_carries_the_same_loads_without_a_station():
+    handover = load_mission(BIG / 'warehouse_mission_big_handover.yaml')
+    solo = load_mission(BIG / 'warehouse_mission_big_handover_solo.yaml')
+    assert solo.box_ids == handover.box_ids
+    assert [b.payload for b in solo.boxes] == [b.payload for b in handover.boxes]
+    assert [b.pickup for b in solo.boxes] == [b.pickup for b in handover.boxes]
+    assert all(not b.via for b in solo.boxes)
+
+
+def test_the_station_of_the_big_hall_is_far_enough_from_the_rack_and_the_homes():
+    m = load_mission(BIG / 'warehouse_mission_big_handover.yaml')
+    for name in m.transfers:
+        station = m.staging_pose(m.pickups[name])
+        for home in ((-6.0, 0.0), (5.0, 0.0)):
+            assert math.dist((station.x, station.y), home) > 2.5, f'{name} is close to {home}'
+        # the fast robot never stands in the rack aisle of row A (its staging band)
+        assert station.y < m.staging_pose(m.pickups['PICK_A1_HIGH']).y - 3.0

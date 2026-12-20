@@ -206,6 +206,31 @@ The platform of a 2.4 m load must be wider than the load plus the margins: the p
 a world change: it makes a new world and map from the old ones **by script** and has a test that
 fails if the generated files are not current.
 
+## 3b. Add a transfer station (a handover between two robots)
+
+A **transfer station** is a marked place on the floor that is a pickup and a destination at the
+same time. One robot puts a pallet there, another one picks it up. Use it when one robot can
+reach a place that the other cannot (a high rack deck) and the way to the destination is long:
+[handover_mission_plan.md](handover_mission_plan.md).
+
+```yaml
+transfers:                      # in the file of the hall (the big hall: make_big_world.py)
+  TRANSFER_1: {x: -12.0, y: 3.0, yaw: -1.5708}      # yaw: the QR face, as every other place
+boxes:                          # in your mission file
+  - {id: BOX_R, destination: OUT_1, pickup: PICK_A1_HIGH, via: TRANSFER_1}
+```
+
+Rules that the validation checks: the id is new (not already a pickup or a destination), the
+station is on the floor (`surface_height` 0 or absent), `via` names a station, and no load
+*starts* at a station or has one as its final destination. Several boxes may share a station;
+the coordinator then sends the next pallet only when the station is free again.
+
+Where to put it: open floor, 3 m or more from the other places of its row, 1.7 m of free floor
+around its staging pose (the test `test_each_staging_pose_has_room_to_turn` checks this), away
+from the home poses of the robots, and not in the aisle in front of the rack that the other
+robot has to use. Draw a floor marking for it in the world script, as for a dock lane, so that
+the place is visible in Gazebo; the pallet itself must stay **out of the map** (it moves).
+
 ## 4. Change the number or the order of the boxes
 
 Only the `boxes:` list of your mission file changes. One box = one pickup. The order of the list

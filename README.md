@@ -39,6 +39,7 @@ LiDAR, IMU, wheel odometry):
 | Fleet coordination | Task registry, allocation by capability and cost, zone reservations, heartbeats, conflict rules and deadlock recovery. | [multi_robot_coordination.md](docs/multi_robot_coordination.md) |
 | Different robots | Differential and Mecanum drive; lift heights of 2.0 m and 0.45 m; the allocator knows load and lift limits. | [robot_model.md](docs/robot_model.md) |
 | Racks | Two-level racks, a carriage camera, pickups from a rack. | [racks.md](docs/racks.md) |
+| **Pallet handover** | A pallet on a rack deck that only the high-lift robot reaches goes to a **transfer station on the floor**; the fast Mecanum robot takes it from there to the dock. Two legs for one box, the second one starts when the first is verified at the station. | [handover_mission_plan.md](docs/handover_mission_plan.md) |
 | **Joint carry** | Both forklifts carry **one 2.4 m, 75 kg load** at the same time (leader and follower, a rigid formation, synchronous pickup, drive and placement, retries after a failed step). | [two_robot_carry.md](docs/two_robot_carry.md) |
 | People | A walking person always has the priority: the robots stop, pull over, and continue. A test person walks in the hall. | [multi_robot_coordination.md](docs/multi_robot_coordination.md) |
 | Safety | A rear LiDAR guards all reverse motion; an e-stop works through `twist_mux`. | [multi_robot_coordination.md](docs/multi_robot_coordination.md) |
@@ -106,6 +107,11 @@ source install/setup.bash
 # The three-box mission with two forklifts (headless; add gui:=true rviz:=true to look at it)
 ros2 launch forklift_bringup multi_sim.launch.py start_mission:=true
 
+# The pallet handover: forklift_1 brings three high pallets to the transfer stations,
+# forklift_2 drives them to the dock ramps
+ros2 launch forklift_bringup multi_sim.launch.py world:=big mission:=big_handover \
+     start_mission:=true gui:=true
+
 # The two forklifts carry one long load together
 ros2 launch forklift_bringup multi_sim.launch.py world:=open mission:=carry start_mission:=true
 
@@ -114,8 +120,8 @@ scripts/stop_sim.sh                   # stop every simulation process
 
 | Argument | Values |
 |---|---|
-| `mission:=` | `default` (3 boxes to the shelves), `racks` (3 boxes to the two-level racks), `carry` (the joint carry), `big`, `big_out` and `big_carry` (for `world:=big`), the name of another variant `warehouse_mission_<name>.yaml` (for example `racks_east`), or the path of a mission file |
-| `world:=` | `default` (the warehouse with two columns), `open` (no columns, wide places for the big load), `columns` (the same, the columns 5 m apart), `big` (a warehouse of 30 x 32 m with a dock and two rack aisles, use it with `mission:=big`, `big_out` or `big_carry`), or the name of your own `worlds/warehouse_<name>.sdf` |
+| `mission:=` | `default` (3 boxes to the shelves), `racks` (3 boxes to the two-level racks), `carry` (the joint carry), `big`, `big_out`, `big_carry`, `big_handover` (the pallet handover) and `big_handover_solo` (its baseline) (for `world:=big`), the name of another variant `warehouse_mission_<name>.yaml` (for example `racks_east`), or the path of a mission file |
+| `world:=` | `default` (the warehouse with two columns), `open` (no columns, wide places for the big load), `columns` (the same, the columns 5 m apart), `big` (a warehouse of 30 x 32 m with a dock and two rack aisles, use it with `mission:=big`, `big_out`, `big_carry` or `big_handover`), or the name of your own `worlds/warehouse_<name>.sdf` |
 | `gui:=true`, `rviz:=true` | the Gazebo window and RViz |
 | `start_mission:=true` | start the fleet mission when the robots are ready; without it send the goal yourself |
 
@@ -182,8 +188,9 @@ Read [docs/architecture.md](docs/architecture.md) for the layers and the topic c
 | Design | [architecture.md](docs/architecture.md), [system_design.md](docs/system_design.md), [coordinate_frames.md](docs/coordinate_frames.md) |
 | Robots and sensors | [robot_model.md](docs/robot_model.md), [sensor_setup.md](docs/sensor_setup.md), [perception.md](docs/perception.md) |
 | Navigation and handling | [navigation.md](docs/navigation.md), [load_handling.md](docs/load_handling.md), [racks.md](docs/racks.md), [mission.md](docs/mission.md) |
-| Fleet | [multi_robot_coordination.md](docs/multi_robot_coordination.md), [two_robot_carry.md](docs/two_robot_carry.md), [handover_mission_plan.md](docs/handover_mission_plan.md) (next mission) |
+| Fleet | [multi_robot_coordination.md](docs/multi_robot_coordination.md), [two_robot_carry.md](docs/two_robot_carry.md), [handover_mission_plan.md](docs/handover_mission_plan.md) |
 | Operation | [gazebo_setup.md](docs/gazebo_setup.md), [adding_places_and_maps.md](docs/adding_places_and_maps.md) |
+| Demonstration | [demo_recording.md](docs/demo_recording.md): the shot list for the video of the talk |
 | Tests and data | [testing.md](docs/testing.md), [experiments.md](docs/experiments.md) |
 | Rules for changes | [CONTRIBUTING.md](CONTRIBUTING.md) |
 

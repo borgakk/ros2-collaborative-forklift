@@ -26,7 +26,8 @@ MAPS = PKG.parent / 'forklift_navigation' / 'maps'
 CONFIG = PKG.parent / 'forklift_task_manager' / 'config'
 FLEET = PKG.parent / 'forklift_fleet' / 'config' / 'fleet.yaml'
 MISSIONS = {name: load_mission(CONFIG / f'warehouse_mission_{name}.yaml')
-            for name in ('big', 'big_out', 'big_carry')}
+            for name in ('big', 'big_out', 'big_carry', 'big_handover',
+                         'big_handover_solo')}
 META = yaml.safe_load((MAPS / 'warehouse_big.yaml').read_text())
 IMG = cv2.imread(str(MAPS / META['image']), cv2.IMREAD_GRAYSCALE)
 FREE_DIST = cv2.distanceTransform((IMG == 254).astype(np.uint8), cv2.DIST_L2, 5)
@@ -60,8 +61,14 @@ DECKS = boxes('collision', ('island_1', 'island_2', 'wall_rack', 'dock_ramps'))
 
 
 def deck_places(mission):
-    """(name, pose, surface height, face offset) of all places on a deck."""
-    out = [(k, d.pose, d.surface_height, d.face_offset) for k, d in mission.destinations.items()]
+    """
+    (name, pose, surface height, face offset) of all places on a deck.
+
+    A transfer station of a handover is a marked place on the *floor*: it has no deck and no
+    face. It is a floor place (the checks below treat it like a floor pickup).
+    """
+    out = [(k, d.pose, d.surface_height, d.face_offset) for k, d in mission.destinations.items()
+           if d.surface_height > 0.0]
     for k, p in mission.pickups.items():
         h = mission.pickup_surface_height(k)
         if h > 0.0:
@@ -114,6 +121,32 @@ def test_each_deck_place_has_a_deck_with_the_face_and_height_of_the_mission(miss
         side = (lambda b: b[2] + b[5] / 2) if math.sin(p.yaw) > 0 else (lambda b: b[2] - b[5] / 2)
         assert any(side(b) == pytest.approx(face, abs=0.01) for b in lower), \
             f'{name}: no solid face at y = {face:.2f} (face_offset {offset})'
+
+
+@pytest.mark.parametrize('mission', MISSIONS)
+def test_each_transfer_station_is_a_floor_place_with_a_marked_square(mission):
+    """A station is a pickup and a destination at the same pose, on the floor, with a mark."""
+    m = MISSIONS[mission]
+    marks = [b for b in boxes('visual', ('floor',)) if 'transfer' in b[0]]
+    for name in m.transfers:
+        assert m.pickups[name] == m.destinations[name].pose
+        assert m.destinations[name].surface_height == 0.0
+        p = m.pickups[name]
+        assert any(abs(p.x - b[1]) <= b[4] / 2 - PALLET_HALF + 0.01 and abs(p.y - b[2]) <= 0.01
+                   for b in marks), f'{name}: no marking at ({p.x}, {p.y})'
+
+
+def test_the_handover_station_has_room_for_a_pallet_and_both_robots():
+    """Free floor around the load and its staging pose (the map), and 3 m between stations."""
+    m = MISSIONS['big_handover']
+    assert m.transfers, 'the big hall has no transfer station'
+    for name in m.transfers:
+        p = m.pickups[name]
+        s = m.staging_pose(p)
+        assert free_radius(p.x, p.y) >= PALLET_HALF + 0.5, f'{name}: the pallet does not fit'
+        assert free_radius(s.x, s.y) >= TURN_CLEAR, f'{name}: no room to turn at the staging pose'
+    xs = sorted(m.pickups[n].x for n in m.transfers)
+    assert all(b - a >= 3.0 - 1e-6 for a, b in zip(xs, xs[1:]))
 
 
 @pytest.mark.parametrize('mission', MISSIONS)

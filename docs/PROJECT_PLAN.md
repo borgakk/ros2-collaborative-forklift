@@ -202,21 +202,26 @@ The team: Can Karaağaoğlu, Borga Kasapoğlu, İrem Katrağ and Emre Yüksel (M
 
 The project runs in simulation only. Real robots and VDA 5050 are not part of the plan.
 
-**Pallet handover (scenario B): the next task**
+**Pallet handover (scenario B): built on 2026-12-20, not measured yet**
 
-Detailed work order: [handover_mission_plan.md](handover_mission_plan.md). In short: three
-pallets stand side by side on the upper deck (1.30 m) of one rack row of the big hall; only the
-high-lift robot reaches them. It takes each pallet to a floor transfer station, and the fast
-Mecanum robot takes it from there to a far destination (the dock ramps). The two legs overlap
-(pipeline).
-- [ ] Floor placement and pickup at a free station (check that the placement skill works without
-      a deck face), with two hand-started single-leg tasks.
-- [ ] Tasks with two legs in the registry (`via` in the mission YAML); leg 2 waits for leg 1.
-- [ ] Leg-aware allocator (lift height for leg 1, speed for leg 2, handover or solo by cost).
-- [ ] QR identity check with the final destination at both legs; zone reservation of the station.
-- [ ] Baseline `solo` (the high-lift robot does the whole trip) and the same mission with
-      handover: at least 5 runs of each, median and range. The estimate of about 25 % less time
-      (230 s against 300 s for 3 loads and 13 m) is **not measured**.
+Detailed work order and what each part does: [handover_mission_plan.md](handover_mission_plan.md).
+In short: three pallets stand side by side on the upper deck (1.30 m) of rack row A of the big
+hall; only the high-lift robot reaches them. It takes each pallet to a transfer station on the
+floor, and the fast Mecanum robot takes it from there to a dock ramp in the east. The two legs
+overlap (pipeline). Run it with `world:=big mission:=big_handover`.
+- [x] Floor placement and pickup at a free station: the placement skill has a floor mode (no
+      platform face, no depth correction). **Not yet seen in Gazebo.**
+- [x] Tasks with two legs in the registry (`via` in the mission YAML); leg 2 waits for leg 1,
+      and a failed or held leg 1 stops it.
+- [x] Leg-aware allocator: it needed no new rule (the lift height keeps leg 1 with the high-lift
+      robot, leg 2 goes to the faster robot that is free). The handover-or-solo decision is the
+      mission file, not the allocator.
+- [x] QR identity check with the final destination at both legs; one zone for the station, and a
+      rule that holds back the next pallet while a station is occupied.
+- [ ] Baseline `big_handover_solo` (the high-lift robot does the whole trip) and the same mission
+      with handover: at least 5 runs of each, median and range. The planner expects 300 s against
+      356 s (16 % less) with the old speeds of `fleet.yaml`; this is **not measured**.
+- [ ] A fake-robot test of the coordinator for the two legs (the layers below it have unit tests).
 - [ ] Later: the second robot comes from the other side (a QR code on both faces of the box).
 
 **Reliability**
@@ -265,8 +270,9 @@ Mecanum robot takes it from there to a far destination (the dock ramps). The two
       squeeze mode); that it is solved is not proven.
 
 **Missing features (not started)**
-- [ ] Handover with two legs (see above): the mission of the next task.
-- [ ] Transfer stations, loading zones and delivery zones as places with traffic rules.
+- [x] Handover with two legs (see above): built on 2026-12-20, the runs in Gazebo are open.
+- [ ] Loading zones and delivery zones as places with traffic rules (the transfer stations of
+      the handover are the first places of this kind: one zone, one load at a time).
 - [ ] Loads with different weights and sizes in the mission YAML (`weight`, `size`, lift height).
 - [ ] The lateral-motion safety of the Mecanum robot.
 - [ ] A fiducial on each platform or a contact sensor at the fork backrest (placement accuracy).

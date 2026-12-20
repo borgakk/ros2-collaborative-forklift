@@ -186,8 +186,8 @@ work.
 ## Task lifecycle and ownership (`registry.py`)
 
 `AVAILABLE → RESERVED → ASSIGNED → PICKUP_IN_PROGRESS → PICKED_UP → DELIVERY_IN_PROGRESS → DELIVERED`,
-and also `FAILED` (no more attempts) and `HELD` (load state not known; only an operator release
-moves it back to AVAILABLE).
+and also `FAILED` (no more attempts), `HELD` (load state not known; only an operator release
+moves it back to AVAILABLE) and `PENDING` (the second leg of a handover, see below).
 
 The registry validates each transition:
 * only the owner reports progress;
@@ -200,6 +200,28 @@ placement verification (lift release + camera), not from a navigation result. Th
 states of the robot, from the fleet agent, are: `IDLE`, `TASK_ASSIGNED`,
 `NAVIGATING_TO_PICKUP`, `PICKING`, `NAVIGATING_TO_DESTINATION`, `PLACING`, `RETURNING`,
 `PAUSED`, `FAULT`.
+
+### Two legs: the pallet handover
+
+A box of a mission that names a transfer station (`via:`, [mission.md](mission.md)) has **two
+tasks**, `task_<box>_L1` and `task_<box>_L2`. The second one starts in the state `PENDING` and
+the registry opens it (`PENDING → AVAILABLE`) the moment the first one reaches DELIVERED, that
+is when the camera of the first robot has verified the pallet at the station. A first leg that
+ends in FAILED or HELD puts its second leg in the same state: the load never arrived, so no
+robot can start there. A *retry* of the first leg (back to AVAILABLE) leaves the second one
+waiting. A box counts as delivered when its **last** leg is delivered, so the fleet still
+reports `delivered 3/3` for three pallets and six legs.
+
+The allocation needs no rule of its own. A leg is a task with a pickup and a destination, and
+the capabilities decide: the first leg starts on a deck at 1.30 m, which only `forklift_1` can
+lift, and the second one starts on the floor, where the faster robot that is free wins on
+cost. Because a PENDING leg is not planned at all, `forklift_2` is never sent to an empty
+station.
+
+Traffic at the station: a station is **one place** (one pickup and one destination at the same
+pose), so it is one zone, and the usual rule (`zone_busy`) keeps the second robot away while
+the first one works there. When two boxes share a station, `station_occupied()` also holds back
+the first leg of the next box until the pallet that waits there has been picked up.
 
 ## Conflicts (`conflicts.py`, `coordinator_node.py`)
 

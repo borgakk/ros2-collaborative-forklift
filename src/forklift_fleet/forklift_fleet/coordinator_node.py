@@ -42,9 +42,9 @@ from forklift_fleet.conflicts import (build_zones, Contender, DeadlockMonitor, d
 from forklift_fleet.humans import HumanTracker, predicted_way
 from forklift_fleet.pullover import (ClearanceMap, escape_move, find_pullover, segment_distance,
                                      StallTimer)
-from forklift_fleet.registry import (ACTIVE, AVAILABLE, DELIVERED, DELIVERY_IN_PROGRESS, PICKED_UP,
-                                     PICKUP_IN_PROGRESS, RESERVED, TaskRegistry,
-                                     TransitionError)
+from forklift_fleet.registry import (ACTIVE, ASSIGNED, AVAILABLE, DELIVERED,
+                                     DELIVERY_IN_PROGRESS, PICKED_UP, PICKUP_IN_PROGRESS,
+                                     RESERVED, TaskRegistry, TransitionError)
 from forklift_interfaces.action import RunMission
 from forklift_interfaces.msg import (ConflictEvent, FleetStatus, Reservation, RobotStatus,
                                      TaskState)
@@ -342,8 +342,11 @@ class Coordinator(Node):
     async def run_fleet(self, box_ids, goal_handle):
         m = self.mission_cfg
         boxes = [b for b in m.boxes if not box_ids or b.box_id in box_ids]
-        self.registry = TaskRegistry([(b.box_id, b.pickup, b.destination) for b in boxes],
-                                     self.cfg['max_task_attempts'], clock=self.now)
+        # One task for each leg. A box with a transfer station (`via`) has two legs: the
+        # second one starts when the first robot has put the load at the station.
+        legs = [(b.box_id, leg.pickup_id, leg.destination_id, leg.index, leg.count)
+                for b in boxes for leg in m.legs(b.box_id)]
+        self.registry = TaskRegistry(legs, self.cfg['max_task_attempts'], clock=self.now)
         self.fleet_state, self.failure_reason = 'RUNNING', ''
         started = self.fleet_started = self.now()
         finished_at = None              # when all tasks were done (the robots drive home then)
@@ -377,24 +380,28 @@ class Coordinator(Node):
                                     else 'MISSION_FAILED')
                 if self.fleet_state == 'MISSION_FAILED':
                     self.failure_reason = '; '.join(
-                        f'{t.box_id}: {t.state} ({t.failure_reason})'
+                        f'{t.task_id}: {t.state} ({t.failure_reason})'
                         for t in self.registry.tasks.values() if t.state != DELIVERED)
                 break
             if now - started > self.cfg['mission_timeout']:
                 self.fleet_state, self.failure_reason = 'MISSION_FAILED', 'mission timeout'
                 break
             if goal_handle is not None:
-                done = sum(1 for t in self.registry.tasks.values() if t.state == DELIVERED)
+                done = len(self.registry.delivered_boxes())
                 goal_handle.publish_feedback(RunMission.Feedback(
                     state=self.fleet_state, boxes_delivered_count=done,
-                    boxes_total=len(self.registry.tasks)))
+                    boxes_total=len(self.registry.box_ids)))
             self.publish_status()
             await self.sleep(0.5)
-        delivered = [t.box_id for t in self.registry.tasks.values() if t.state == DELIVERED]
-        failed = [t.box_id for t in self.registry.tasks.values() if t.state != DELIVERED]
-        msg = (f'{self.fleet_state}: delivered {len(delivered)}/{len(self.registry.tasks)} '
+        delivered = self.registry.delivered_boxes()
+        failed = [b for b in self.registry.box_ids if b not in delivered]
+        msg = (f'{self.fleet_state}: delivered {len(delivered)}/{len(self.registry.box_ids)} '
                f'({", ".join(delivered) or "none"}) in {self.now() - started:.0f} s; '
                f'{self.conflict_count} conflicts')
+        handover = [t for t in self.registry.tasks.values() if t.legs_total > 1]
+        if handover:
+            msg += '; legs: ' + ', '.join(
+                f'{t.task_id} {t.state.lower()} ({t.owner or "-"})' for t in handover)
         if self.failure_reason:
             msg += f'; {self.failure_reason}'
         self.event(msg, warn=self.fleet_state != 'MISSION_COMPLETE')
@@ -508,6 +515,19 @@ class Coordinator(Node):
 
     # ------------------------------------------------------------------ allocation
 
+    def drop_id(self, t):
+        """
+        Place where a task puts its load down.
+
+        The robot reads the *final* destination from the QR label of the box and the
+        coordinator follows that label (the configuration can be out of date). The first leg
+        of a handover is the exception: its load goes to the transfer station, which the label
+        never names.
+        """
+        if not t.final:
+            return t.destination_id
+        return t.qr_destination_id or t.destination_id
+
     def _place_xy(self, place_id):
         m = self.mission_cfg
         if place_id in m.pickups:
@@ -515,6 +535,24 @@ class Coordinator(Node):
         else:
             s = m.destination_staging(place_id)
         return (s.x, s.y)
+
+    def station_occupied(self, task):
+        """
+        True if the transfer station of a first leg still holds the load of another box.
+
+        Two boxes that share one station must not be put there at the same time. The first leg
+        of the next box waits until the second robot has lifted the load that waits there
+        (PICKED_UP). With a station of its own for each box this never happens.
+        """
+        if task.final:
+            return False
+        for other in self.registry.tasks.values():
+            if (other.box_id != task.box_id and other.pickup_id == task.destination_id
+                    and other.predecessor
+                    and other.state in (AVAILABLE, RESERVED, ASSIGNED, PICKUP_IN_PROGRESS)
+                    and self.registry.tasks[other.predecessor].state == DELIVERED):
+                return True
+        return False
 
     def dispatch_idle(self, now):
         if self.registry is None:
@@ -529,7 +567,8 @@ class Coordinator(Node):
         self.dispatch_joint(idle)
         idle = [r for r in idle if not r.dispatching]
         joint = {b for jl in self.mission_cfg.joint_loads for b in jl.parts}
-        unassigned = [t for t in self.registry.unassigned() if t.box_id not in joint]
+        unassigned = [t for t in self.registry.unassigned()
+                      if t.box_id not in joint and not self.station_occupied(t)]
         if idle and unassigned:
             views = []
             for r in avail:
@@ -537,7 +576,7 @@ class Coordinator(Node):
                 owned = self.registry.owned_by(r.id)
                 if owned:
                     t = owned[0]
-                    drop = self._place_xy(t.qr_destination_id or t.destination_id)
+                    drop = self._place_xy(self.drop_id(t))
                     v.ready_x, v.ready_y = drop
                     v.remaining = straight_route(self.alloc_cfg)('', r.pose, drop)
                     if v.speed > 0:
@@ -694,8 +733,8 @@ class Coordinator(Node):
         if not owned:
             return []
         t, m = owned[0], self.mission_cfg
-        place = (t.qr_destination_id or t.destination_id
-                 if t.state in (PICKED_UP, DELIVERY_IN_PROGRESS) else t.pickup_id)
+        place = (self.drop_id(t) if t.state in (PICKED_UP, DELIVERY_IN_PROGRESS)
+                 else t.pickup_id)
         pose = m.destinations[place].pose if place in m.destinations else m.pickups.get(place)
         if pose is None:
             return []
@@ -1094,8 +1133,7 @@ class Coordinator(Node):
             for ot in self.registry.owned_by(o.id):
                 theirs = task_zones(
                     self.zone_alias.get(ot.pickup_id, ot.pickup_id),
-                    self.zone_alias.get(ot.qr_destination_id or ot.destination_id,
-                                        ot.qr_destination_id or ot.destination_id),
+                    self.zone_alias.get(self.drop_id(ot), self.drop_id(ot)),
                     ot.state in (PICKED_UP, DELIVERY_IN_PROGRESS))
                 shared = mine & theirs
                 if shared:
@@ -1131,7 +1169,8 @@ class Coordinator(Node):
                     await self.sleep(min(2.0, self.cfg['ack_timeout']))
                     if not r.run.server_is_ready():
                         continue
-                goal = RunMission.Goal(box_ids=[t.box_id], skip_return_home=True)
+                goal = RunMission.Goal(box_ids=[t.box_id], skip_return_home=True,
+                                       leg=t.leg if t.legs_total > 1 else 0)
                 send = r.run.send_goal_async(goal)
                 handle = await self.wait(send, self.cfg['ack_timeout'])
                 if handle is None:
@@ -1265,8 +1304,7 @@ class Coordinator(Node):
             t = owned[0]
             if s.state in ('NAVIGATING_TO_DESTINATION', 'PLACING') or t.state in (
                     PICKED_UP, DELIVERY_IN_PROGRESS):
-                return self.zone_alias.get(t.qr_destination_id or t.destination_id,
-                                           t.qr_destination_id or t.destination_id)
+                return self.zone_alias.get(self.drop_id(t), self.drop_id(t))
             return self.zone_alias.get(t.pickup_id, t.pickup_id)
         if (r.nav is not None and r.nav[0] == 'home') or r.nav_resend:
             return f'HOME_{r.id}'
@@ -1767,7 +1805,7 @@ class Coordinator(Node):
                     state=t.state, owner=t.owner, reserved_for=t.reserved_for,
                     assignment_id=t.assignment_id, attempts=t.attempts,
                     last_update=t.last_update, last_confirmed=t.last_confirmed,
-                    failure_reason=t.failure_reason))
+                    failure_reason=t.failure_reason, leg=t.leg, legs_total=t.legs_total))
         msg.robots = [r.status for r in self.robots.values() if r.status is not None]
         msg.available_robots = [r.id for r in self.robots.values() if r.available]
         msg.reservations = [Reservation(resource_id=x.resource, owner=x.owner, stamp=x.stamp,
@@ -1783,6 +1821,7 @@ class Coordinator(Node):
                 'failure_reason': self.failure_reason,
                 'tasks': {t.task_id: {'box': t.box_id, 'state': t.state, 'owner': t.owner,
                                       'qr_destination': t.qr_destination_id,
+                                      'leg': t.leg, 'legs_total': t.legs_total,
                                       'attempts': t.attempts,
                                       'last_confirmed': t.last_confirmed}
                           for t in self.registry.tasks.values()},

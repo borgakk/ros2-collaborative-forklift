@@ -116,6 +116,7 @@ class MissionManager(Node):
         self.amcl = None
         self.estop = False
         self.fsm = None
+        self.leg = 0                     # handover: the leg of the current run (0 = all of it)
         self.substate = ''
         self.interrupted_manipulation = False
         self._tick = Future()
@@ -334,11 +335,18 @@ class MissionManager(Node):
 
     async def _on_run(self, goal_handle):
         return await self.run_mission(list(goal_handle.request.box_ids), goal_handle,
-                                      goal_handle.request.skip_return_home)
+                                      goal_handle.request.skip_return_home,
+                                      int(goal_handle.request.leg))
 
-    async def run_mission(self, box_ids, goal_handle, skip_return_home=False):
+    async def run_mission(self, box_ids, goal_handle, skip_return_home=False, leg=0):
         unknown = [b for b in box_ids if b not in self.mission.box_ids]
         box_ids = box_ids or list(self.mission.box_ids)
+        # Handover: the fleet coordinator gives one leg of a box to this robot (1 = to the
+        # transfer station, 2 = from the station to the destination). 0 = the whole trip.
+        self.leg = leg
+        bad = [b for b in box_ids if b not in unknown and leg > len(self.mission.legs(b))]
+        if bad:
+            unknown += [f'{b} (no leg {leg})' for b in bad]
         self.fsm = Mission(box_ids, self.retries, return_home=not skip_return_home)
         self.substate = ''
         self.interrupted_manipulation = False
@@ -499,9 +507,26 @@ class MissionManager(Node):
     def prepare_forks(self, command):
         self.prepare_pub.publish(String(data=command))
 
+    def current_leg(self, box=None):
+        """The leg of the box that this run carries out (the whole trip if leg is 0)."""
+        return self.mission.leg(box or self.fsm.current_box, getattr(self, 'leg', 0))
+
+    def leg_destination(self, box=None):
+        """
+        Where this leg puts the load down.
+
+        The QR label of the box names its final destination, and the robot follows the label
+        (the configuration can be out of date). On the first leg of a handover the load goes
+        to the transfer station instead; no label names it.
+        """
+        leg = self.current_leg(box)
+        if not leg.final:
+            return leg.destination_id
+        return self.fsm.current_destination or leg.destination_id
+
     async def do_nav_pickup(self, state, goal_handle):
-        self.prepare_forks(f'pickup:{self.mission.box(self.fsm.current_box).pickup}')
         box = self.fsm.current_box
+        self.prepare_forks(f'pickup:{self.current_leg(box).pickup_id}')
         self.sync.restart(box)                       # a new try: old failures do not count
         self.joint_offset = None                     # a new pickup: a new place beside the leader
         if self.sync.partners(box) and not self.mission.is_joint_leader(box):
@@ -514,7 +539,8 @@ class MissionManager(Node):
             if why:
                 return Outcome(False, 'PARTNER_FAILED', why)
         out = await self.navigate(
-            self.mission.apart_from_partners(box, self.mission.pickup_staging(box)),
+            self.mission.apart_from_partners(
+                box, self.mission.leg_pickup_staging(box, getattr(self, 'leg', 0))),
             state, goal_handle)
         if out.ok and self.mission.is_joint_leader(box):
             self.sync.announce(box, 'leader_staged')
@@ -748,7 +774,7 @@ class MissionManager(Node):
             await self.tick()
 
     async def do_nav_destination(self, state, goal_handle):
-        dest = self.fsm.current_destination
+        dest = self.leg_destination()
         if dest not in self.mission.destinations:
             return Outcome(False, 'DESTINATION_INVALID', f'{dest!r} is not configured')
         self.prepare_forks(f'place:{dest}')
@@ -847,7 +873,8 @@ class MissionManager(Node):
                           else ''))
 
     async def do_pickup(self, state, goal_handle):
-        goal = PickupLoad.Goal(box_id=self.fsm.current_box)
+        goal = PickupLoad.Goal(box_id=self.fsm.current_box,
+                               pickup_id=self.current_leg().pickup_id)
         out = await self.run_skill(self.pickup, goal, PICKUP_PHASES, self.pickup_errors,
                                    state, goal_handle)
         if self.mission.is_joint_leader(self.fsm.current_box):
@@ -856,7 +883,7 @@ class MissionManager(Node):
 
     async def do_place(self, state, goal_handle):
         goal = PlaceLoad.Goal(box_id=self.fsm.current_box,
-                              destination_id=self.fsm.current_destination)
+                              destination_id=self.leg_destination())
         out = await self.run_skill(self.place, goal, PLACE_PHASES, self.place_errors,
                                    state, goal_handle)
         if out.ok or out.code != 'INTERRUPTED':

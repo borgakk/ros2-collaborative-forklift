@@ -128,6 +128,31 @@ sets the environment variable `FORKLIFT_MISSION_FILE`.
 | `racks` | `warehouse_mission_racks.yaml` | three boxes to the two-level racks ([racks.md](racks.md)) |
 | `racks_pick`, `racks_east` | `warehouse_mission_racks_pick.yaml`, `warehouse_mission_racks_east.yaml` | pickup from a rack deck, east rack ([racks.md](racks.md)) |
 | `carry` | `warehouse_mission_carry.yaml` | two robots carry one big load ([two_robot_carry.md](two_robot_carry.md)) |
+| `big`, `big_out`, `big_carry` | `warehouse_mission_big*.yaml` | the big hall, with `world:=big` ([adding_places_and_maps.md](adding_places_and_maps.md)) |
+| `big_handover` | `warehouse_mission_big_handover.yaml` | the pallet handover: two legs for each box ([handover_mission_plan.md](handover_mission_plan.md)) |
+| `big_handover_solo` | `warehouse_mission_big_handover_solo.yaml` | the same pallets without a station: the baseline of the comparison |
+
+### Handover: a box with two legs
+
+A box can name a transfer station:
+
+```yaml
+transfers:                     # places of the hall: on the floor, a pickup *and* a destination
+  TRANSFER_1: {x: -12.0, y: 3.0, yaw: -1.5708}
+boxes:
+  - {id: BOX_R, destination: OUT_1, pickup: PICK_A1_HIGH, via: TRANSFER_1}
+```
+
+`via` splits the work in two legs: `pickup -> station` and `station -> destination`. The QR
+label still names the **final** destination (`BOX_R:OUT_1`), so the identity check is the same
+on both legs, and a label that names a station is refused.
+
+The fleet coordinator gives each leg to a robot of its own and sends the number of the leg with
+the goal (`RunMission.leg`: 1 or 2). It sends the second leg only after the camera of the first
+robot has verified the pallet at the station. `leg: 0`, the default of a goal that you send by
+hand, means "the whole trip": the robot drives from the pickup to the destination and ignores
+the station. The mission manager drives to the station on leg 1 (`leg_destination()`), and the
+pickup skill gets the place of the leg in `PickupLoad.pickup_id`.
 
 The argument `world:=default|open|columns` selects the world and the map. The `carry` mission
 needs `world:=open` or `world:=columns` ([gazebo_setup.md](gazebo_setup.md)). In a joint carry,

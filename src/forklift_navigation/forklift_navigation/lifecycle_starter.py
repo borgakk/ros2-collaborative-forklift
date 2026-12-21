@@ -100,7 +100,8 @@ def refresh_clients(node, name, clients):
 
 
 def bring_up(node, name, clients, request_timeout, deadline, confirm_delay=0.5):
-    """Set a node to ACTIVE. `clients` is the dict name -> (get_state, change_state) clients.
+    """
+    Set a node to ACTIVE. `clients` is the dict name -> (get_state, change_state) clients.
 
     ACTIVE must be read two times in a row, `confirm_delay` apart (see the module docstring).
     """

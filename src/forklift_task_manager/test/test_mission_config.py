@@ -397,9 +397,29 @@ def test_a_wrong_station_is_refused(bad, message):
 def test_a_station_id_must_be_free_and_on_the_floor():
     with pytest.raises(MissionConfigError, match='already a pickup or a destination'):
         parse_mission(with_station(station={'SHELF_01': {'x': 0.0, 'y': 0.0, 'yaw': 0.0}}))
-    with pytest.raises(MissionConfigError, match='on the floor'):
+    with pytest.raises(MissionConfigError, match='must be >= 0'):
         parse_mission(with_station(station={
-            'TRANSFER_1': {'x': -2.0, 'y': 0.0, 'yaw': 0.0, 'surface_height': 0.3}}))
+            'TRANSFER_1': {'x': -2.0, 'y': 0.0, 'yaw': 0.0, 'surface_height': -0.1}}))
+
+
+def test_a_station_can_be_a_rack_deck():
+    m = parse_mission(with_station(station={
+        'TRANSFER_1': {'x': -2.0, 'y': 0.0, 'yaw': 0.0, 'surface_height': 0.3,
+                       'face_offset': 0.5}}))
+    assert m.destinations['TRANSFER_1'].surface_height == 0.3
+    assert m.pickup_surface_height('TRANSFER_1') == 0.3
+    assert not m.is_floor_destination('TRANSFER_1')
+
+
+def test_the_deck_handover_mission_uses_the_lower_deck_of_the_same_bay():
+    m = load_mission(MISSION_FILE.parent / 'warehouse_mission_big_handover_deck.yaml')
+    for box in m.boxes:
+        bay = box.pickup.removeprefix('PICK_').removesuffix('_HIGH')
+        assert box.via == f'HAND_{bay}_LOW'
+        assert m.pickup_surface_height(box.pickup) == 1.30
+        assert m.pickup_surface_height(box.via) == 0.30
+        assert (m.pickups[box.via].x, m.pickups[box.via].y) == (
+            m.pickups[box.pickup].x, m.pickups[box.pickup].y)
 
 
 # ---------------------------------------------------------------- the missions of the big hall

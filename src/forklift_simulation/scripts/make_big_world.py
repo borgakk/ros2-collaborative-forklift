@@ -262,8 +262,9 @@ def mission_places():
     names = set()
     config = SRC / 'forklift_task_manager' / 'config'
     for path in sorted(config.glob('warehouse_mission_big_*.yaml')):
-        for found in re.finditer(r'(?:pickup|destination):\s*(\w+)', path.read_text()):
-            names.add(found.group(1).removeprefix('PICK_'))
+        # `via: HAND_A1_LOW` (handover on the rack): the lower deck of the bay must stay empty
+        for found in re.finditer(r'(?:pickup|destination|via):\s*(\w+)', path.read_text()):
+            names.add(found.group(1).removeprefix('PICK_').removeprefix('HAND_'))
     for _, lane, destination in IN_BOXES:
         names.update((lane, destination))
     return names

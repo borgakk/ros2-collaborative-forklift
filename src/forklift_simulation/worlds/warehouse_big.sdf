@@ -534,32 +534,6 @@
     <model name="stock_racks">
       <static>true</static>
       <link name="link">
-        <visual name="A1_LOW_0_stringer_0_v"><pose>-11.3275 6.586 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
-          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
-        <visual name="A1_LOW_0_stringer_1_v"><pose>-10.9775 6.586 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
-          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
-        <visual name="A1_LOW_0_stringer_2_v"><pose>-10.6275 6.586 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
-          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
-        <visual name="A1_LOW_0_deck_v"><pose>-10.9775 6.586 0.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
-          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
-        <visual name="A1_LOW_0_cargo_v"><pose>-10.9775 6.586 0.685 0 0 0</pose><geometry><box><size>0.69 0.71 0.47</size></box></geometry>
-          <material><ambient>0.72 0.56 0.36 1</ambient><diffuse>0.72 0.56 0.36 1</diffuse></material></visual>
-        <visual name="A1_LOW_0_seam_v"><pose>-10.9775 6.586 0.685 0 0 0</pose><geometry><box><size>0.696 0.716 0.012</size></box></geometry>
-          <material><ambient>0.5 0.38 0.22 1</ambient><diffuse>0.5 0.38 0.22 1</diffuse></material></visual>
-        <collision name="A1_LOW_0_solid"><pose>-10.9775 6.586 0.61 0 0 0</pose><geometry><box><size>0.8 0.8 0.62</size></box></geometry></collision>
-        <visual name="A3_LOW_0_stringer_0_v"><pose>-5.3671 6.6228 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
-          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
-        <visual name="A3_LOW_0_stringer_1_v"><pose>-5.0171 6.6228 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
-          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
-        <visual name="A3_LOW_0_stringer_2_v"><pose>-4.6671 6.6228 0.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
-          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
-        <visual name="A3_LOW_0_deck_v"><pose>-5.0171 6.6228 0.435 0 0 0</pose><geometry><box><size>0.8 0.8 0.03</size></box></geometry>
-          <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
-        <visual name="A3_LOW_0_cargo_v"><pose>-5.0171 6.6228 0.73 0 0 0</pose><geometry><box><size>0.72 0.71 0.56</size></box></geometry>
-          <material><ambient>0.8 0.66 0.44 1</ambient><diffuse>0.8 0.66 0.44 1</diffuse></material></visual>
-        <visual name="A3_LOW_0_seam_v"><pose>-5.0171 6.6228 0.73 0 0 0</pose><geometry><box><size>0.726 0.716 0.012</size></box></geometry>
-          <material><ambient>0.58 0.46 0.28 1</ambient><diffuse>0.58 0.46 0.28 1</diffuse></material></visual>
-        <collision name="A3_LOW_0_solid"><pose>-5.0171 6.6228 0.655 0 0 0</pose><geometry><box><size>0.8 0.8 0.71</size></box></geometry></collision>
         <visual name="A4_HIGH_0_stringer_0_v"><pose>4.6327 6.6198 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>
           <material><ambient>0.62 0.45 0.25 1</ambient><diffuse>0.62 0.45 0.25 1</diffuse></material></visual>
         <visual name="A4_HIGH_0_stringer_1_v"><pose>4.9827 6.6198 1.36 0 0 0</pose><geometry><box><size>0.1 0.8 0.12</size></box></geometry>

@@ -377,6 +377,13 @@ class MissionManager(Node):
                 continue
             if goal_handle is not None and goal_handle.is_cancel_requested:
                 continue
+            if outcome.code == 'INTERRUPTED' and state not in MANIPULATION:
+                # A pause and its resume came one after the other (a robot that gives way to
+                # the other one is paused and resumed within 0.1 s): the state was left and
+                # entered again while the action was cancelled, so the check above did not see
+                # the interruption. This is not a failure of the state: run it again.
+                self.get_logger().info(f'{state.value} was interrupted and resumed: again')
+                continue
             new = self.fsm.advance(outcome)
             if outcome.ok:
                 self.get_logger().info(f'{state.value} -> {new.value}')

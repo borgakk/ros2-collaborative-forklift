@@ -492,17 +492,21 @@ def parse_mission(data):
         _id(k, 'transfers')
         if k in pickups or k in destinations:
             raise MissionConfigError(f'{where}: the id is already a pickup or a destination')
-        if 'surface_height' in v and _number(v['surface_height'], f'{where}.surface_height') != 0:
-            raise MissionConfigError(f'{where}: a transfer station is on the floor '
-                                     '(surface_height 0)')
+        # surface_height 0 (default): a marked place on the floor. surface_height > 0: a rack
+        # deck (the lower deck under the pickup deck): the placement and the pickup use the
+        # deck path of the racks, with a face_offset to the front face of the rack.
+        height = _number(v.get('surface_height', 0.0), f'{where}.surface_height')
+        if height < 0:
+            raise MissionConfigError(f'{where}.surface_height: must be >= 0')
+        face_offset = _number(v.get('face_offset', 0.5), f'{where}.face_offset', positive=True)
         verify = v.get('camera_verify', True)
         if not isinstance(verify, bool):
             raise MissionConfigError(f'{where}.camera_verify: expected true or false')
         pose = _pose(v, where)
         pickups[k] = pose
-        destinations[k] = Destination(k, pose, 0.0,
-                                      _number(v.get('face_offset', 0.5), f'{where}.face_offset',
-                                              positive=True), verify)
+        if height > 0:
+            pickup_surfaces[k] = PickupSurface(height, face_offset)
+        destinations[k] = Destination(k, pose, height, face_offset, verify)
         transfers.append(k)
     if set(pickups) & set(destinations) - set(transfers):
         raise MissionConfigError('pickup and destination ids must be distinct')

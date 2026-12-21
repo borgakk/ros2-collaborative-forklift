@@ -75,6 +75,14 @@ unless a row says no people). The Gazebo test files (`test_sim_*`) were **not** 
 | `big_out`, old speed | 1 of 1 | 444 s, against 232 to 266 s at the new speed (not repeated) |
 | `big_out`, new speed + 80 % limit while carrying, 3 people | 3 of 4 | 249 to 292 s, errors 5.4 to 6.8 cm; the failed run never started (Nav2 `bt_navigator` did not activate: see the table of failures) |
 
+* **Per-box mass (`mission:=heavy`, 2026-12-21).** BOX_C weighs 200 kg in the mission file; the
+  allocator gives it only to the high-lift robot (limit 500 kg; the Mecanum robot has 150 kg).
+  Gazebo, small hall, no people: 2 of 2 passed (188 s and 291 s, 3.3 and 4.5 cm), BOX_C always
+  to `forklift_1`. The mass is used by the allocator only: the model in Gazebo still weighs the
+  common `load.mass` (30 kg) and the lift check expects it.
+* **Handover.** See [handover_mission_plan.md](handover_mission_plan.md): on the rack 2 of 3, on
+  the floor 1 of 3, solo 1 of 1 (no people).
+
 Decision: new speeds, with an 80 % limit for joint loads and while a load is carried
 ([navigation.md](navigation.md)). Only a few runs for each row: the numbers show the direction,
 not a failure rate.

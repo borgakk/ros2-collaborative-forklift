@@ -148,6 +148,35 @@ boxes:
   ... "{leg: 0}"`, the default) also drives pickup -> destination directly: leg 0 means "the
   whole trip", and the station is ignored. The coordinator sends `leg: 1` and `leg: 2`.
 
+### Variant: handover on the rack (`mission:=big_handover_deck`, 2026-12-21)
+
+The transfer place can also be the **lower deck of the same bay**: `transfers:` entries may now
+have `surface_height` (0.30) and `face_offset`, so a place is a rack deck. In
+`warehouse_mission_big_handover_deck.yaml` each pallet goes from the upper deck (`PICK_A1_HIGH`)
+to `HAND_A1_LOW` (the lower deck of A1) and from there to the ramp. The high-lift robot does not
+drive between the two legs; the Mecanum robot reaches 0.30 m (fork top 0.42 m, lift 0.45 m).
+`make_big_world.py` keeps the lower decks free of stock (it reads `via: HAND_<deck>`). Each box
+has its own place, so no box waits for a station, and a waiting pallet stays inside the rack.
+
+Gazebo, big hall, no people (`regress.py`):
+
+| Mission | Result | Mission time |
+|---|---|---|
+| `big_handover_deck` | 2 of 2 (worst 9.2 and 2.5 cm), then 1 of 1 failed after the merge with per-box-mass: forklift_1 at the ramp `OUT_1` (face 12.5 cm off the map, then 8.7 cm lateral) | 308 s, 301 s |
+| `big_handover` (floor stations) | 1 of 3: twice a pallet at `TRANSFER_2` was found 0.62 m / 17 deg off (cause not known; the stations are 3 m apart) or the mission stopped after a pause and resume 0.1 s apart (solved, see below) | 332 s (the passing run) |
+| `big_handover_solo` | 1 of 1 | 340 s |
+
+The handover on the rack is about 10 % shorter than solo in these few runs; this is not enough runs
+to be sure. With people it was only watched, not measured. The third pallet is usually taken to
+its ramp by `forklift_1` (`forklift_2` is busy), so the allocator does not force the second
+robot for leg 2. The failures at the end are the known lateral/depth error of AMCL at the dock
+ramps (see [testing.md](testing.md)), not the handover.
+
+**Pause and resume 0.1 s apart (solved).** A robot that gives way is paused and resumed within
+0.1 s; the state ended as `INTERRUPTED` after the state machine was already back in it, and the
+mission failed with the pallet on the forks (`mission_node.py`, `run_mission`). Now the state runs
+again (not for a manipulation). It is not measured whether this solves all cases.
+
 ## 5. Build order (state on 2026-12-20)
 
 1. [x] **Floor placement and pickup at a free place.** The placement skill has a floor mode (no

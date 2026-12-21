@@ -134,7 +134,7 @@ class TaskRegistry:
         return out
 
     def box_delivered(self, box_id):
-        """A box is delivered when its last leg is delivered (the handover counts once)."""
+        """Return True when the last leg of the box is delivered (the handover counts once)."""
         return self.legs_of(box_id)[-1].state == DELIVERED
 
     def delivered_boxes(self):
@@ -235,14 +235,14 @@ class TaskRegistry:
             t.last_confirmed = f'on the forks of {robot} (load sensed)'
 
     def _release_successor(self, t):
-        """The load is at the transfer station: the next leg can be given to a robot."""
+        """Release the next leg: the load is at the transfer station, a robot can take it."""
         nxt = self.tasks.get(t.successor)
         if nxt is not None and nxt.state == PENDING:
             self._set(nxt, AVAILABLE, '', f'{t.task_id} delivered to {t.destination_id}')
             nxt.last_confirmed = f'at {nxt.pickup_id} (handover from {t.task_id})'
 
     def _stop_successor(self, t, state, reason):
-        """A leg that failed (or is held) stops the legs after it: the load never arrives."""
+        """Stop the legs after a leg that failed or is held: the load never arrives."""
         nxt = self.tasks.get(t.successor)
         if nxt is not None and nxt.state == PENDING:
             self._set(nxt, state, '', reason)

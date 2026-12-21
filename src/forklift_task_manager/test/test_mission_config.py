@@ -320,7 +320,7 @@ def test_invalid_joint_loads_are_rejected(mutate, message):
 # ---------------------------------------------------------------- handover (via a station)
 
 def with_station(boxes=None, station=None):
-    """The shipped mission plus a transfer station and boxes that use it."""
+    """Return the shipped mission plus a transfer station and boxes that use it."""
     def change(data):
         data['transfers'] = station if station is not None else {
             'TRANSFER_1': {'x': -2.0, 'y': 0.0, 'yaw': -1.5708}}
@@ -457,3 +457,22 @@ def test_the_station_of_the_big_hall_is_far_enough_from_the_rack_and_the_homes()
             assert math.dist((station.x, station.y), home) > 2.5, f'{name} is close to {home}'
         # the fast robot never stands in the rack aisle of row A (its staging band)
         assert station.y < m.staging_pose(m.pickups['PICK_A1_HIGH']).y - 3.0
+
+
+# ---------------------------------------------------------------- the mass of each box
+
+def test_box_without_mass_uses_the_load_mass(mission):
+    assert mission.box('BOX_A').mass is None
+    assert mission.box_mass('BOX_A') == mission.load.mass
+
+
+def test_box_mass_overrides_the_load_mass():
+    cfg = parse_mission(mutated(lambda d: d['boxes'][0].update(mass=200.0)))
+    assert cfg.box_mass(cfg.boxes[0].box_id) == 200.0
+    assert cfg.box_mass(cfg.boxes[1].box_id) == cfg.load.mass
+
+
+@pytest.mark.parametrize('bad', [-5.0, 0.0, 'heavy'])
+def test_invalid_box_mass_rejected(bad):
+    with pytest.raises(MissionConfigError, match='mass'):
+        parse_mission(mutated(lambda d: d['boxes'][0].update(mass=bad)))

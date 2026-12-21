@@ -515,7 +515,7 @@ class MissionManager(Node):
         self.prepare_pub.publish(String(data=command))
 
     def current_leg(self, box=None):
-        """The leg of the box that this run carries out (the whole trip if leg is 0)."""
+        """Return the leg of the box that this run carries out (the whole trip if leg is 0)."""
         return self.mission.leg(box or self.fsm.current_box, getattr(self, 'leg', 0))
 
     def leg_destination(self, box=None):

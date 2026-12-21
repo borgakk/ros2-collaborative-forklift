@@ -16,6 +16,8 @@ from dataclasses import dataclass, field
 import math
 import re
 
+from typing import Optional
+
 import yaml
 
 ID_PATTERN = re.compile(r'^[A-Z][A-Z0-9_]{0,31}$')
@@ -58,6 +60,7 @@ class Box:
     # that reaches the pickup puts the load down at the station, a second robot takes it from
     # there to the destination. The QR label always names the *final* destination.
     via: str = ''
+    mass: Optional[float] = None  # kg; None = the common load.mass
 
     @property
     def payload(self):
@@ -246,9 +249,16 @@ class MissionConfig:
         return place_id in self.transfers
 
     def is_floor_destination(self, dest_id):
-        """True if a destination puts the load on the floor (no platform, no deck face)."""
+        """Return True if a destination puts the load on the floor (no platform, no deck face)."""
         d = self.destinations.get(dest_id)
         return d is not None and d.surface_height == 0.0
+
+    def box_mass(self, box_id):
+        """Return the mass of a box in kg: its own `mass`, else the common load.mass."""
+        for b in self.boxes:
+            if b.box_id == box_id and b.mass is not None:
+                return b.mass
+        return self.load.mass
 
     def box(self, box_id):
         for b in self.boxes:
@@ -521,7 +531,9 @@ def parse_mission(data):
         b = Box(_id(_require(entry, 'id', where), f'{where}.id'),
                 _id(_require(entry, 'destination', where), f'{where}.destination'),
                 _id(_require(entry, 'pickup', where), f'{where}.pickup'),
-                _id(via, f'{where}.via') if via else '')
+                _id(via, f'{where}.via') if via else '',
+                _number(entry['mass'], f'{where}.mass', positive=True)
+                if 'mass' in entry else None)
         if b.box_id in {x.box_id for x in boxes}:
             raise MissionConfigError(f'{where}: duplicate box id {b.box_id}')
         if b.box_id in pickups or b.box_id in destinations:

@@ -538,7 +538,7 @@ class Coordinator(Node):
 
     def station_occupied(self, task):
         """
-        True if the transfer station of a first leg still holds the load of another box.
+        Return True if the transfer station of a first leg still holds the load of another box.
 
         Two boxes that share one station must not be put there at the same time. The first leg
         of the next box waits until the second robot has lifted the load that waits there
@@ -585,7 +585,7 @@ class Coordinator(Node):
                 views.append(v)
             tasks = [TaskView(t.task_id, self._place_xy(t.pickup_id),
                               self._place_xy(t.destination_id), t.reserved_for,
-                              mass_kg=self.mission_cfg.load.mass,
+                              mass_kg=self.mission_cfg.box_mass(t.box_id),
                               lift_height=max(
                                   self.mission_cfg.destinations[t.destination_id].surface_height,
                                   self.mission_cfg.pickup_surface_height(t.pickup_id))

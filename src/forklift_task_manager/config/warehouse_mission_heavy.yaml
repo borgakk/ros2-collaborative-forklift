@@ -1,0 +1,12 @@
+# Variant mission: the three boxes of warehouse_mission.yaml, but BOX_C weighs 200 kg.
+# The fast Mecanum robot is rated for 150 kg, so only the high-lift robot may take BOX_C
+# (capacity rule of the allocator). BOX_A and BOX_B keep the common load.mass (30 kg).
+#
+# Start: ros2 launch forklift_bringup multi_sim.launch.py mission:=heavy start_mission:=true
+extends: warehouse_mission.yaml
+
+boxes:
+  - {id: BOX_A, destination: SHELF_01, pickup: PICK_01}
+  - {id: BOX_B, destination: SHELF_03, pickup: PICK_02}
+  - {id: BOX_C, destination: SHELF_02, pickup: PICK_03, mass: 200}
+  

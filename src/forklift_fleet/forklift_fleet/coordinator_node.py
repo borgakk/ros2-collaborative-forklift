@@ -568,7 +568,8 @@ class Coordinator(Node):
         idle = [r for r in idle if not r.dispatching]
         joint = {b for jl in self.mission_cfg.joint_loads for b in jl.parts}
         unassigned = [t for t in self.registry.unassigned()
-                      if t.box_id not in joint and not self.station_occupied(t)]
+                      if t.box_id not in joint and not self.station_occupied(t)
+                      and self.registry.phase_open(t, self.box_phase)]
         if idle and unassigned:
             views = []
             for r in avail:
@@ -631,6 +632,9 @@ class Coordinator(Node):
                     not self.busy_robot_near(r) and not self.person_near_home(r):
                 self.send_nav(r, 'home', r.home)
 
+    def box_phase(self, box_id):
+        return self.mission_cfg.box(box_id).phase
+
     def dispatch_joint(self, idle):
         """
         Give the parts of a joint load to as many idle robots at once (or to nobody).
@@ -647,6 +651,8 @@ class Coordinator(Node):
                 continue                          # this mission does not carry the whole load
             if not all(t.state in (AVAILABLE, RESERVED) for t in tasks):
                 continue
+            if not all(self.registry.phase_open(t, self.box_phase) for t in tasks):
+                continue                          # an earlier phase is not finished
             free = [r for r in idle if not r.dispatching and r.pose is not None]
             if len(free) < len(tasks):
                 continue

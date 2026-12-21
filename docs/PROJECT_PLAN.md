@@ -247,6 +247,16 @@ overlap (pipeline). Run it with `world:=big mission:=big_handover`.
       staging pose (10 cm behind, 4 deg off) and its camera does not see the QR code
       (`BOX_NOT_VISIBLE`). The mission retries look again from the same place. Idea: a retry that
       drives back and approaches again, or a fine correction after the arrival at the staging pose.
+      (2026-12-21: in the mixed mission, `forklift_1` waited 80 s at the staging pose for its
+      partner, stood 48 deg off, and Nav2 then failed to make progress for 15 minutes beside the
+      pallet. `staging_behind` now accepts up to 55 deg (was 25), so the retry reverses straight
+      to the staging pose. Unit-tested only: the second visible run again ended in
+      `BOX_NOT_VISIBLE` at the first try and was stopped before the retry. It is not known why
+      the robot turned while it waited.)
+- [ ] *A failed joint pickup leaves the partner waiting.* `forklift_2` waits at `staged` for the
+      retry of `forklift_1`; if that never succeeds, nothing times out.
+- [ ] *Mixed mission (`big_mixed`) not completed in Gazebo.* Phases 1 and 2 (four pallets)
+      were delivered in two visible runs; the joint load of phase 3 did not complete.
 - [ ] *Load shifted after a placement.* 10 to 18 cm in about 1 of 20 joint-carry runs with people
       (a person stopped the rear LiDAR during the retreat in one of them). Record the load pose as
       a time series to find the moment.

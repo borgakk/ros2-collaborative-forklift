@@ -181,7 +181,7 @@ def face_depth_correction(measured, expected, limit, minimum):
     return max(-limit, min(limit, diff))
 
 
-def staging_behind(robot, staging, max_lateral=0.35, max_yaw=math.radians(25.0), max_dist=1.2):
+def staging_behind(robot, staging, max_lateral=0.35, max_yaw=math.radians(55.0), max_dist=1.2):
     """
     Return True if the staging pose is a short straight reverse behind the robot.
 
@@ -189,6 +189,9 @@ def staging_behind(robot, staging, max_lateral=0.35, max_yaw=math.radians(25.0),
     pose and the platform (the fork tips near its face). Nav2 cannot reverse (allow_reversing is
     off) and a turn there would swing the forks and the load into the platform, so it gives up
     there. The staging pose is on the approach line, behind the robot: it reverses straight.
+    The robot may be turned up to 55 deg off (a joint pickup waited 80 s at the staging pose and
+    stood 48 deg off: Nav2 then failed to make progress for 15 minutes); the reverse
+    controller steers it back onto the approach line.
     robot, staging: Pose2D in the same frame.
     """
     rel = robot.relative(staging)

@@ -180,3 +180,25 @@ def test_a_retry_of_the_first_leg_keeps_the_second_one_waiting():
     r.release('task_BOX_R_L1', 'forklift_1', 'navigation failed')
     assert r.tasks['task_BOX_R_L1'].state == AVAILABLE
     assert r.tasks['task_BOX_R_L2'].state == PENDING
+
+
+def test_a_phase_waits_for_the_earlier_phase():
+    reg = TaskRegistry([('A', 'P1', 'D1'), ('B', 'P2', 'D2'), ('C', 'P3', 'D3')])
+    phase = {'A': 1, 'B': 2, 'C': 2}.get
+    a, b, c = (reg.by_box(x) for x in 'ABC')
+    assert reg.phase_open(a, phase)
+    assert not reg.phase_open(b, phase) and not reg.phase_open(c, phase)
+    reg.tasks[a.task_id].state = 'DELIVERED'
+    assert reg.phase_open(b, phase) and reg.phase_open(c, phase)
+
+
+def test_a_held_or_failed_task_does_not_block_the_next_phase():
+    reg = TaskRegistry([('A', 'P1', 'D1'), ('B', 'P2', 'D2')])
+    phase = {'A': 1, 'B': 2}.get
+    reg.tasks['task_A'].state = 'HELD'
+    assert reg.phase_open(reg.by_box('B'), phase)
+
+
+def test_without_phases_nothing_waits():
+    reg = TaskRegistry([('A', 'P1', 'D1'), ('B', 'P2', 'D2')])
+    assert all(reg.phase_open(t, lambda _box: 0) for t in reg.tasks.values())

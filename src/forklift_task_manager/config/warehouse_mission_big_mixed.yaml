@@ -1,0 +1,23 @@
+# Mixed mission of the BIG hall, in three phases (`phase`: a phase starts when the earlier one is
+# finished):
+#   1  two pallets from the dock lanes (IN_1 west, IN_4 east) into the racks (A2_LOW, E6_LOW);
+#   2  two pallets from the racks (A4_LOW, C2_LOW) to the shipping ramps (OUT_1, OUT_2);
+#   3  ONE big load (2.4 m, 75 kg) that both forklifts carry together, at the end (the joint load
+#      BIG_1, as in warehouse_mission_big_carry.yaml).
+#
+#   ros2 launch forklift_bringup multi_sim.launch.py world:=big mission:=big_mixed start_mission:=true
+#
+# The places come from warehouse_mission_big.yaml (made by make_big_world.py). The box ids,
+# payloads and models are the ones of the other big missions, so no new model is needed.
+extends: warehouse_mission_big.yaml
+
+boxes:
+  - {id: BOX_N, destination: A2_LOW, pickup: IN_1, phase: 1}
+  - {id: BOX_Q, destination: E6_LOW, pickup: IN_4, phase: 1}
+  - {id: BOX_T, destination: OUT_1, pickup: PICK_A4_LOW, phase: 2}
+  - {id: BOX_V, destination: OUT_2, pickup: PICK_C2_LOW, phase: 2}
+  - {id: BOX_M1, destination: SHELF_BIG_E, pickup: PICK_BIG_W, phase: 3}
+  - {id: BOX_M2, destination: SHELF_BIG_W, pickup: PICK_BIG_E, phase: 3}
+
+joint_loads:
+  - {id: BIG_1, parts: [BOX_M1, BOX_M2], mass: 75.0}

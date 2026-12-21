@@ -337,6 +337,9 @@ def test_staging_behind_is_a_short_straight_reverse_on_the_approach_line():
     # at the pre-insertion pose: 0.65 m in front of the staging pose, 9 deg and 16 cm off
     robot = Pose2D(6.76, -4.55, math.radians(-81.0))
     assert staging_behind(robot, staging)
+    # joint pickup that stalled: 0.4 m from the staging pose, 48 deg off the approach line
+    assert staging_behind(Pose2D(6.43, -4.32, math.radians(-138.0)), staging)
+    assert not staging_behind(Pose2D(6.43, -4.32, math.radians(-170.0)), staging)   # too far off
     assert not staging_behind(Pose2D(6.6, -3.2, -math.pi / 2), staging)    # it is in front
     assert not staging_behind(Pose2D(6.6, -5.3, -math.pi / 2), staging)    # too far to reverse
     assert not staging_behind(Pose2D(7.6, -4.55, -math.pi / 2), staging)   # 1 m to the side

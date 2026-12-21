@@ -148,6 +148,17 @@ class TaskRegistry:
         return [self.tasks[i] for i in self.order
                 if self.tasks[i].state in (AVAILABLE, RESERVED)]
 
+    def phase_open(self, task, phase_of):
+        """
+        Return True if no box of an earlier phase is still unfinished.
+
+        `phase_of(box_id)` gives the phase of a box (0 = no order). Delivered, failed and held
+        tasks are finished.
+        """
+        phase = phase_of(task.box_id)
+        return all(phase_of(t.box_id) >= phase or t.state in TERMINAL | {HELD}
+                   for t in self.tasks.values())
+
     def finished(self):
         return all(t.state in TERMINAL | {HELD} for t in self.tasks.values())
 

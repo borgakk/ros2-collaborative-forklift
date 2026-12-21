@@ -67,6 +67,7 @@ unless a row says no people). The Gazebo test files (`test_sim_*`) were **not** 
 | Check | Result | Notes |
 |---|---|---|
 | `carry`, speed 1.0 / 1.3 m/s, no people | 1 of 6 | forklift_1 stops 10 cm / 4 deg off its staging pose: `BOX_NOT_VISIBLE` |
+| `big_mixed` (4 pallets in 2 phases, then the joint load), 2 people, visible | phases 1 and 2: 4 of 4 delivered; joint load: failed (2 runs) | first run: `BOX_NOT_VISIBLE`, then 15 min of Nav2 "Failed to make progress" with `forklift_1` 48 deg off its staging pose (fix: `staging_behind` 25 -> 55 deg, unit test only); second run: `BOX_NOT_VISIBLE` again at the first try, stopped before the retry |
 | `carry`, old speeds 0.8 / 1.0 m/s, no people | 10 of 10 | 135 to 145 s |
 | `carry`, 80 % limit for joint loads, no people | 6 of 6 | 151 to 166 s |
 | `carry`, 80 % limit, 3 people | 17 of 20 (5/6, 7/8, 5/6) | failures: a 14.8 cm placement shift once; a test person boxed in for 460 s once (test tool, solved); the leader at a wrong staging pose once |

@@ -112,6 +112,15 @@ ros2 launch forklift_bringup multi_sim.launch.py start_mission:=true
 ros2 launch forklift_bringup multi_sim.launch.py world:=big mission:=big_handover \
      start_mission:=true gui:=true
 
+# The pallet handover on the rack deck (the transfer station is the empty lower level)
+ros2 launch forklift_bringup multi_sim.launch.py world:=big mission:=big_handover_deck \
+     start_mission:=true gui:=true
+
+# A mixed mission in phases: two pallets in, two pallets out, the 2.4 m joint load last
+# (the joint load did not complete in Gazebo yet, see docs/testing.md)
+ros2 launch forklift_bringup multi_sim.launch.py world:=big mission:=big_mixed \
+     start_mission:=true gui:=true
+
 # The two forklifts carry one long load together
 ros2 launch forklift_bringup multi_sim.launch.py world:=open mission:=carry start_mission:=true
 
@@ -120,7 +129,7 @@ scripts/stop_sim.sh                   # stop every simulation process
 
 | Argument | Values |
 |---|---|
-| `mission:=` | `default` (3 boxes to the shelves), `racks` (3 boxes to the two-level racks), `carry` (the joint carry), `big`, `big_out`, `big_carry`, `big_handover` (the pallet handover) and `big_handover_solo` (its baseline) (for `world:=big`), the name of another variant `warehouse_mission_<name>.yaml` (for example `racks_east`), or the path of a mission file |
+| `mission:=` | `default` (3 boxes to the shelves), `racks` (3 boxes to the two-level racks), `carry` (the joint carry), `big`, `big_out`, `big_carry`, `big_handover_deck`, `big_mixed`, `heavy` (a 200 kg box), `big_handover` (the pallet handover) and `big_handover_solo` (its baseline) (for `world:=big`), the name of another variant `warehouse_mission_<name>.yaml` (for example `racks_east`), or the path of a mission file |
 | `world:=` | `default` (the warehouse with two columns), `open` (no columns, wide places for the big load), `columns` (the same, the columns 5 m apart), `big` (a warehouse of 30 x 32 m with a dock and two rack aisles, use it with `mission:=big`, `big_out`, `big_carry` or `big_handover`), or the name of your own `worlds/warehouse_<name>.sdf` |
 | `gui:=true`, `rviz:=true` | the Gazebo window and RViz |
 | `start_mission:=true` | start the fleet mission when the robots are ready; without it send the goal yourself |

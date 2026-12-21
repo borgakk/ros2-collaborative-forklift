@@ -489,3 +489,19 @@ def test_a_box_with_the_common_mass_keeps_the_common_model():
     cfg = parse_mission(mutated(lambda d: d['boxes'][0].update(mass=d['load']['mass'])))
     box = cfg.boxes[0].box_id
     assert cfg.load_model(box) == f'qr_load_{box.lower()}'
+
+
+def test_phase_defaults_to_zero_and_must_not_be_negative():
+    cfg = parse_mission(mutated(lambda d: d['boxes'][0].update(phase=2)))
+    assert cfg.boxes[0].phase == 2 and cfg.boxes[1].phase == 0
+    with pytest.raises(MissionConfigError, match='phase'):
+        parse_mission(mutated(lambda d: d['boxes'][0].update(phase=-1)))
+
+
+def test_the_mixed_mission_has_three_phases_and_the_big_load_is_last():
+    m = load_mission(MISSION_FILE.parent / 'warehouse_mission_big_mixed.yaml')
+    phase = {b.box_id: b.phase for b in m.boxes}
+    assert phase['BOX_N'] == phase['BOX_Q'] == 1
+    assert phase['BOX_T'] == phase['BOX_V'] == 2
+    assert phase['BOX_M1'] == phase['BOX_M2'] == 3
+    assert m.joint_loads and set(m.joint_loads[0].parts) == {'BOX_M1', 'BOX_M2'}

@@ -61,6 +61,10 @@ class Box:
     # there to the destination. The QR label always names the *final* destination.
     via: str = ''
     mass: Optional[float] = None  # kg; None = the common load.mass
+    # Order of the work: no box of a phase starts before every box of an earlier phase is
+    # finished (delivered, failed or held). 0 = no order (the default). For example: 1 = incoming
+    # boxes, 2 = outgoing boxes, 3 = the joint load at the end.
+    phase: int = 0
 
     @property
     def payload(self):
@@ -545,7 +549,10 @@ def parse_mission(data):
                 _id(_require(entry, 'pickup', where), f'{where}.pickup'),
                 _id(via, f'{where}.via') if via else '',
                 _number(entry['mass'], f'{where}.mass', positive=True)
-                if 'mass' in entry else None)
+                if 'mass' in entry else None,
+                int(_number(entry.get('phase', 0), f'{where}.phase')))
+        if b.phase < 0:
+            raise MissionConfigError(f'{where}.phase: must be >= 0')
         if b.box_id in {x.box_id for x in boxes}:
             raise MissionConfigError(f'{where}: duplicate box id {b.box_id}')
         if b.box_id in pickups or b.box_id in destinations:

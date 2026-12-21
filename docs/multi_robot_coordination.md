@@ -223,6 +223,13 @@ pose), so it is one zone, and the usual rule (`zone_busy`) keeps the second robo
 the first one works there. When two boxes share a station, `station_occupied()` also holds back
 the first leg of the next box until the pallet that waits there has been picked up.
 
+### Phases
+
+A box with `phase: n` ([mission.md](mission.md)) is planned only when `TaskRegistry.phase_open()`
+is true: no task of an earlier phase is still unfinished (a task in DELIVERED, FAILED, CANCELED
+or HELD counts as finished). A joint load waits in the same way for its parts. A failed or held
+task therefore never blocks the next phase.
+
 ## Conflicts (`conflicts.py`, `coordinator_node.py`)
 
 | Conflict | Detection (only robot estimates) | Solution |

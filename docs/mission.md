@@ -143,6 +143,12 @@ boxes:
   - {id: BOX_R, destination: OUT_1, pickup: PICK_A1_HIGH, via: TRANSFER_1}
 ```
 
+`phase` (integer, default 0) orders the boxes of a mission: a box starts only when every box of an
+earlier phase is finished (delivered, failed or held). `warehouse_mission_big_mixed.yaml` uses it
+(`mission:=big_mixed`, `world:=big`): phase 1 takes two pallets from the two ends of the dock lane
+(`IN_1`, `IN_4`) to the racks, phase 2 takes two pallets from the racks to the ramps (`OUT_1`,
+`OUT_2`), phase 3 is the 2.4 m joint load, carried last by both robots.
+
 `via` splits the work in two legs: `pickup -> station` and `station -> destination`. The QR
 label still names the **final** destination (`BOX_R:OUT_1`), so the identity check is the same
 on both legs, and a label that names a station is refused.

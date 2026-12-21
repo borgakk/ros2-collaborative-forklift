@@ -11,6 +11,8 @@ from dataclasses import dataclass, field
 import math
 import re
 
+from typing import Optional
+
 import yaml
 
 ID_PATTERN = re.compile(r'^[A-Z][A-Z0-9_]{0,31}$')
@@ -48,6 +50,7 @@ class Box:
     box_id: str
     destination: str
     pickup: str
+    mass: Optional[float] = None  # kg; None = the common load.mass
 
     @property
     def payload(self):
@@ -188,6 +191,13 @@ class MissionConfig:
 
     def box_pickup_surface_height(self, box_id):
         return self.pickup_surface_height(self.box(box_id).pickup)
+
+    def box_mass(self, box_id):
+        """Return the mass of a box in kg: its own `mass`, else the common load.mass."""
+        for b in self.boxes:
+            if b.box_id == box_id and b.mass is not None:
+                return b.mass
+        return self.load.mass
 
     def box(self, box_id):
         for b in self.boxes:
@@ -434,7 +444,9 @@ def parse_mission(data):
         where = f'boxes[{i}]'
         b = Box(_id(_require(entry, 'id', where), f'{where}.id'),
                 _id(_require(entry, 'destination', where), f'{where}.destination'),
-                _id(_require(entry, 'pickup', where), f'{where}.pickup'))
+                _id(_require(entry, 'pickup', where), f'{where}.pickup'),
+                _number(entry['mass'], f'{where}.mass', positive=True)
+                if 'mass' in entry else None)
         if b.box_id in {x.box_id for x in boxes}:
             raise MissionConfigError(f'{where}: duplicate box id {b.box_id}')
         if b.box_id in pickups or b.box_id in destinations:

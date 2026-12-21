@@ -315,3 +315,22 @@ def test_the_staging_of_a_joint_part_is_navigated_0_2_m_wider_apart():
 def test_invalid_joint_loads_are_rejected(mutate, message):
     with pytest.raises(MissionConfigError, match=message):
         parse_mission(carry_data(mutate))
+
+
+# ---------------------------------------------------------------- the mass of each box
+
+def test_box_without_mass_uses_the_load_mass(mission):
+    assert mission.box('BOX_A').mass is None
+    assert mission.box_mass('BOX_A') == mission.load.mass
+
+
+def test_box_mass_overrides_the_load_mass():
+    cfg = parse_mission(mutated(lambda d: d['boxes'][0].update(mass=200.0)))
+    assert cfg.box_mass(cfg.boxes[0].box_id) == 200.0
+    assert cfg.box_mass(cfg.boxes[1].box_id) == cfg.load.mass
+
+
+@pytest.mark.parametrize('bad', [-5.0, 0.0, 'heavy'])
+def test_invalid_box_mass_rejected(bad):
+    with pytest.raises(MissionConfigError, match='mass'):
+        parse_mission(mutated(lambda d: d['boxes'][0].update(mass=bad)))

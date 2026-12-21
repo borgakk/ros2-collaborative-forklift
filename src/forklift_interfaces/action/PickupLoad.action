@@ -4,6 +4,8 @@
 # pickup -> alignment with the camera -> fork insertion -> lift -> make sure that the forks
 # support the load (load sensing from the lift effort) -> move rearward.
 string box_id
+string pickup_id              # empty (default) = the pickup of the box in the mission file.
+                              # A handover gives the transfer station here for the second leg.
 ---
 # Error codes (constants of the Result message)
 uint8 ERROR_NONE = 0

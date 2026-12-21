@@ -26,6 +26,29 @@ not always write them to the XML.
 | 3 Simulation | sensors and TF, motion, perception, navigation, pickup/place, **full mission**, rear safety, **two-forklift fleet and conflicts** | `forklift_test/test/test_sim_*.py` | Gazebo + GPU |
 | 3 Regression | `scripts/regress.py`: one command runs a mission N times in Gazebo with a walking person and judges each run (delivered, load within 10 cm / 5 deg, no contact); `--hook` and `--cancel-nav` inject faults. See `two_robot_carry.md` and `adding_places_and_maps.md` | `scripts/`, `forklift_test/regression.py` (unit test `test_regression.py`) | Gazebo + GPU |
 
+## The pallet handover (2026-12-20, unit tests only)
+
+The two legs of a handover are covered by unit tests (tier 1): `forklift_fleet/test_registry.py`
+(the second leg waits, a failed or held first leg stops it, a box is delivered when its last leg
+is), `forklift_fleet/test_handover_allocation.py` (only the high-lift robot can take the first
+leg; the fast robot gets the second one; the planner expects 300 s against 356 s for the solo
+baseline, with the old speeds of `fleet.yaml`), `forklift_task_manager/test_mission_config.py`
+(`transfers:`, `via:`, the legs, the QR label of both legs) and
+`forklift_simulation/test_big_world.py` (the stations are free floor with room to turn, 3 m
+apart, with a marking).
+
+**Not run in Gazebo yet.** The two steps that are open:
+
+```bash
+python3 scripts/regress.py --mission big_handover      --world big --runs 5 --people 0
+python3 scripts/regress.py --mission big_handover_solo --world big --runs 5 --people 0
+```
+
+Then the same with `--people 3`, and the medians of the two missions compared (the acceptance
+rules are in [handover_mission_plan.md](handover_mission_plan.md), section 6). Watch the first
+run for: the placement on the floor (no platform face, so the error is the localization error),
+the pickup of a pallet that stands at a station, and whether a waiting pallet is pushed.
+
 ## Unit tests on 2026-12-06
 
 Each package run alone with `python3 -m pytest` in its directory (unit, lint and guard tests, no

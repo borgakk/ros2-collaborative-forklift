@@ -779,10 +779,17 @@ class LoadHandler(Node):
             if self.fork is not None and self.fork.load_detected:
                 raise HandlingFailure('INVALID_REQUEST', f'already carrying a load '
                                       f'({self.fork.estimated_load_kg:.1f} kg on the forks)')
-            surface = self.mission.box_pickup_surface_height(box.box_id)
+            # A handover gives the transfer station of the box as the pickup of its second
+            # leg; empty = the pickup of the mission file.
+            pickup_id = goal_handle.request.pickup_id or box.pickup
+            if pickup_id not in (box.pickup, box.via):
+                raise HandlingFailure('INVALID_REQUEST', f'{box.box_id} is not picked up at '
+                                      f'{pickup_id} (its pickup is {box.pickup}'
+                                      + (f', its station {box.via}' if box.via else '') + ')')
+            surface = self.mission.pickup_surface_height(pickup_id)
             hp = self.pickup_heights(surface)       # from the floor or from a deck of a rack
             await self.ensure_at_staging(goal_handle, self.mission.apart_from_partners(
-                box.box_id, self.mission.pickup_staging(box.box_id)))
+                box.box_id, self.mission.staging_pose(self.mission.pickups[pickup_id])))
             self.publish_feedback(goal_handle, 'check_stationary')
             await self.require_stationary(goal_handle)
             await self.joint_gate(goal_handle, box.box_id, 'staged')
@@ -801,15 +808,15 @@ class LoadHandler(Node):
             except TransformException:
                 raise HandlingFailure('LOCALIZATION_UNAVAILABLE', 'no map -> odom transform')
             seen = map_odom.compose(target.estimate())
-            expected = self.mission.pickups[box.pickup]
+            expected = self.mission.pickups[pickup_id]
             dist = math.hypot(seen.x - expected.x, seen.y - expected.y)
             yaw_err = abs(math.atan2(math.sin(seen.yaw - expected.yaw),
                                      math.cos(seen.yaw - expected.yaw)))
             if dist > self.location_tol or yaw_err > self.location_yaw_tol:
                 raise HandlingFailure(
                     'WRONG_LOCATION', f'{box.box_id} seen {dist:.2f} m / '
-                    f'{math.degrees(yaw_err):.0f} deg from {box.pickup}')
-            log.info(f'{box.box_id} identified at {box.pickup} ({dist * 100:.0f} cm from config)')
+                    f'{math.degrees(yaw_err):.0f} deg from {pickup_id}')
+            log.info(f'{box.box_id} identified at {pickup_id} ({dist * 100:.0f} cm from config)')
 
             # Align to the pre-insertion pose with the camera. Then compare with the tolerances.
             def refined_pre():
@@ -851,7 +858,7 @@ class LoadHandler(Node):
             if surface > 0.0:
                 dock = self.limit_dock_to_platform(
                     dock, target.estimate(),
-                    self.mission.pickup_surfaces[box.pickup].face_offset)
+                    self.mission.pickup_surfaces[pickup_id].face_offset)
             await self.drive_to(goal_handle, 'insert', lambda: dock, self.insert_gains,
                                 stall_check=True, box_id=box.box_id)
             await self.require_stationary(goal_handle)
@@ -939,9 +946,12 @@ class LoadHandler(Node):
                 box = self.mission.box(req.box_id)
             except KeyError:
                 raise HandlingFailure('DESTINATION_INVALID', f'unknown box {req.box_id!r}')
-            if box.destination != dest.dest_id:
+            if dest.dest_id not in (box.destination, box.via):
                 raise HandlingFailure('DESTINATION_MISMATCH', f'{box.box_id} belongs at '
                                       f'{box.destination}, not {dest.dest_id}')
+            # A transfer station is a marked place on the floor: no platform, so no face to
+            # measure. The placement uses the pose of the map and skips the depth correction.
+            floor = self.mission.is_floor_destination(dest.dest_id)
             if self.fork is None or not self.fork.load_detected:
                 raise HandlingFailure('NOT_CARRYING', 'lift effort shows no load on the forks')
             h = self.heights(dest.surface_height)
@@ -970,18 +980,20 @@ class LoadHandler(Node):
             # Make sure that the platform is there: compare the LiDAR
             # range to its front face with the map.
             robot = self.pose_in(self.odom_frame)
-            face = dest_load.compose(Pose2D(dest.face_offset, 0.0, 0.0))
-            expected = robot.relative(face).x - self.lidar_x
-            measured = self.platform_face_range()
-            if measured is None or abs(measured - expected) > self.face_tol:
-                raise HandlingFailure('DESTINATION_NOT_FOUND', f'platform face expected at '
-                                      f'{expected:.2f} m, LiDAR reads {measured}')
+            measured = expected = None
+            if not floor:
+                face = dest_load.compose(Pose2D(dest.face_offset, 0.0, 0.0))
+                expected = robot.relative(face).x - self.lidar_x
+                measured = self.platform_face_range()
+                if measured is None or abs(measured - expected) > self.face_tol:
+                    raise HandlingFailure('DESTINATION_NOT_FOUND', f'platform face expected at '
+                                          f'{expected:.2f} m, LiDAR reads {measured}')
             # The measured face is also the best measure of the depth error of the localization
             # (AMCL holds a few cm of error where the LiDAR sees few features, for example at the
             # dock ramps): the load must stand where the platform is, not where the map puts it.
             # (not for a joint load: the two robots measure different corrections, but the load
             # is rigid and they drive in step, so a different insertion would push it along)
-            depth = 0.0 if self.mission.joint_of(box.box_id) is not None else \
+            depth = 0.0 if floor or self.mission.joint_of(box.box_id) is not None else \
                 face_depth_correction(measured, expected, self.face_depth_max,
                                       self.face_depth_min)
             if depth:
@@ -1007,7 +1019,8 @@ class LoadHandler(Node):
             # at platform_reach, below the deck) must stay platform_face_margin from the face.
             # If the dock uses only the map, the gap is approximately 1 cm. This is less than the
             # localization error.
-            room = measured + self.lidar_x - self.platform_reach - self.platform_face_margin
+            room = (math.inf if floor else
+                    measured + self.lidar_x - self.platform_reach - self.platform_face_margin)
             if err.remaining > room:
                 cut = err.remaining - room
                 dock = dock.compose(Pose2D(-cut, 0.0, 0.0))

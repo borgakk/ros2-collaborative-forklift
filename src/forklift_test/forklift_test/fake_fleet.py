@@ -43,6 +43,7 @@ class FakeRobot:
         self.path = []
         self.picked, self.delivered = [], []
         self.goals = []                    # box lists of each accepted RunMission goal
+        self.leg_goals = []                # (box list, leg) of each accepted goal
         self.backups = 0
         self.pause_calls = self.resume_calls = 0
         self.heartbeat = True              # False: stop the heartbeat (robot lost)
@@ -179,13 +180,17 @@ class FakeRobot:
 
     def _run(self, goal_handle):
         boxes = list(goal_handle.request.box_ids)
+        leg = int(getattr(goal_handle.request, 'leg', 0))
         self.goals.append(boxes)
+        self.leg_goals.append((boxes, leg))
         result = RunMission.Result()
         for box in boxes:
             b = MISSION.box(box)
+            # Handover: leg 1 ends at the transfer station, leg 2 starts there (0 = both).
+            step = MISSION.leg(box, leg)
             self.box, self.dest = box, ''
             self.set_state('NAVIGATING_TO_PICKUP', 'NAVIGATE_TO_PICKUP')
-            p = MISSION.pickup_staging(box)
+            p = MISSION.staging_pose(MISSION.pickups[step.pickup_id])
             if not self.drive_to(p.x, p.y, goal_handle) or not self.heartbeat:
                 return self._abort(goal_handle, result)
             self.set_state('PICKING', 'ALIGN_FORKS')
@@ -195,7 +200,7 @@ class FakeRobot:
             self.carrying = True
             self.picked.append(box)
             self.set_state('NAVIGATING_TO_DESTINATION', 'NAVIGATE_TO_DESTINATION')
-            d = MISSION.destination_staging(b.destination)
+            d = MISSION.destination_staging(step.destination_id)
             if not self.drive_to(d.x, d.y, goal_handle) or not self.heartbeat:
                 return self._abort(goal_handle, result)
             self.set_state('PLACING', 'PLACE_BOX')

@@ -5,6 +5,11 @@ The YAML file (config/warehouse_mission.yaml) is the only source of the boxes, t
 destinations and the warehouse places. All items that use these data use this module (the
 perception node, the Gazebo scenario spawner and the task manager). Thus, there is exactly
 one definition of a valid box, place or QR payload.
+
+A box can name a transfer station with `via:`. The work is then two legs (a handover): the
+first robot takes the load from its pickup to the station, the second one from the station to
+the destination. The QR label always names the *final* destination, so the identity check is
+the same on both legs (docs/handover_mission_plan.md).
 """
 
 from dataclasses import dataclass, field
@@ -51,10 +56,26 @@ class Box:
     destination: str
     pickup: str
     mass: Optional[float] = None  # kg; None = the common load.mass
+    # Transfer station of a handover (docs/handover_mission_plan.md). '' = one robot takes the
+    # load from its pickup to its destination. With a station, the work is two legs: a robot
+    # that reaches the pickup puts the load down at the station, a second robot takes it from
+    # there to the destination. The QR label always names the *final* destination.
+    via: str = ''
 
     @property
     def payload(self):
         return f'{self.box_id}{PAYLOAD_SEPARATOR}{self.destination}'
+
+
+@dataclass(frozen=True)
+class Leg:
+    """One drive of one robot: pick the load up at `pickup_id`, put it at `destination_id`."""
+
+    index: int            # 1-based; 0 = the whole trip of one robot (the station is ignored)
+    pickup_id: str
+    destination_id: str
+    final: bool           # True: `destination_id` is the destination of the QR label
+    count: int            # number of legs of this box (1 or 2)
 
 
 @dataclass(frozen=True)
@@ -162,6 +183,8 @@ class MissionConfig:
     boxes: tuple          # mission sequence
     pickup_surfaces: dict = field(default_factory=dict)   # place id -> PickupSurface (not floor)
     joint_loads: tuple = ()                               # JointLoad
+    # Transfer stations: floor places that are a pickup *and* a destination (a handover).
+    transfers: tuple = ()
 
     def pickup_surface_height(self, place_id):
         """Height of the deck of a pickup place (0.0 = the load stands on the floor)."""
@@ -198,6 +221,43 @@ class MissionConfig:
             if b.box_id == box_id and b.mass is not None:
                 return b.mass
         return self.load.mass
+    # ------------------------------------------------------------------ legs (handover)
+
+    def legs(self, box_id):
+        """Return the legs of a box: one leg, or two legs through its transfer station."""
+        b = self.box(box_id)
+        if not b.via:
+            return (Leg(1, b.pickup, b.destination, True, 1),)
+        return (Leg(1, b.pickup, b.via, False, 2),
+                Leg(2, b.via, b.destination, True, 2))
+
+    def leg(self, box_id, index=0):
+        """
+        Return one leg of a box. index 0 = the whole trip of one robot (no handover).
+
+        A box without a station has one leg, so index 0 and index 1 are the same drive. The
+        fleet coordinator gives each leg to a robot of its own; a mission that one robot runs
+        by hand uses index 0 and drives to the final destination directly.
+        """
+        b = self.box(box_id)
+        if index == 0:
+            return Leg(0, b.pickup, b.destination, True, 1)
+        legs = self.legs(box_id)
+        if not 1 <= index <= len(legs):
+            raise KeyError(f'{box_id} has {len(legs)} leg(s), not a leg {index}')
+        return legs[index - 1]
+
+    def leg_pickup_staging(self, box_id, index=0):
+        """Staging pose in front of the place where this leg picks the load up."""
+        return self.staging_pose(self.pickups[self.leg(box_id, index).pickup_id])
+
+    def is_transfer(self, place_id):
+        return place_id in self.transfers
+
+    def is_floor_destination(self, dest_id):
+        """True if a destination puts the load on the floor (no platform, no deck face)."""
+        d = self.destinations.get(dest_id)
+        return d is not None and d.surface_height == 0.0
 
     def box(self, box_id):
         for b in self.boxes:
@@ -433,7 +493,27 @@ def parse_mission(data):
             _number(_require(v, 'face_offset', f'destinations.{k}'),
                     f'destinations.{k}.face_offset', positive=True),
             verify)
-    if set(pickups) & set(destinations):
+    # Transfer stations (handover): a place on the floor that is both a pickup and a
+    # destination. The first robot puts a load there, the second one takes it from there.
+    transfers = []
+    for k, v in (data.get('transfers') or {}).items():
+        where = f'transfers.{k}'
+        _id(k, 'transfers')
+        if k in pickups or k in destinations:
+            raise MissionConfigError(f'{where}: the id is already a pickup or a destination')
+        if 'surface_height' in v and _number(v['surface_height'], f'{where}.surface_height') != 0:
+            raise MissionConfigError(f'{where}: a transfer station is on the floor '
+                                     '(surface_height 0)')
+        verify = v.get('camera_verify', True)
+        if not isinstance(verify, bool):
+            raise MissionConfigError(f'{where}.camera_verify: expected true or false')
+        pose = _pose(v, where)
+        pickups[k] = pose
+        destinations[k] = Destination(k, pose, 0.0,
+                                      _number(v.get('face_offset', 0.5), f'{where}.face_offset',
+                                              positive=True), verify)
+        transfers.append(k)
+    if set(pickups) & set(destinations) - set(transfers):
         raise MissionConfigError('pickup and destination ids must be distinct')
 
     raw_boxes = _require(data, 'boxes', 'mission')
@@ -442,11 +522,13 @@ def parse_mission(data):
     boxes, used_pickups = [], set()
     for i, entry in enumerate(raw_boxes):
         where = f'boxes[{i}]'
+        via = entry.get('via', '')
         b = Box(_id(_require(entry, 'id', where), f'{where}.id'),
                 _id(_require(entry, 'destination', where), f'{where}.destination'),
                 _id(_require(entry, 'pickup', where), f'{where}.pickup'),
-                _number(entry['mass'], f'{where}.mass', positive=True)
-                if 'mass' in entry else None)
+                mass=_number(entry['mass'], f'{where}.mass', positive=True)
+                if 'mass' in entry else None,
+                via=_id(via, f'{where}.via') if via else '')
         if b.box_id in {x.box_id for x in boxes}:
             raise MissionConfigError(f'{where}: duplicate box id {b.box_id}')
         if b.box_id in pickups or b.box_id in destinations:
@@ -457,6 +539,18 @@ def parse_mission(data):
             raise MissionConfigError(f'{where}: unknown pickup {b.pickup}')
         if b.pickup in used_pickups:
             raise MissionConfigError(f'{where}: pickup {b.pickup} already holds another box')
+        if b.via:
+            if b.via not in transfers:
+                raise MissionConfigError(f'{where}: via {b.via} is not a transfer station')
+            if b.via in (b.pickup, b.destination):
+                raise MissionConfigError(f'{where}: via {b.via} must differ from the pickup '
+                                         'and from the destination')
+        if b.pickup in transfers:
+            raise MissionConfigError(f'{where}: a load does not start at the transfer station '
+                                     f'{b.pickup}')
+        if b.destination in transfers:
+            raise MissionConfigError(f'{where}: {b.destination} is a transfer station, not a '
+                                     'final destination')
         if len(b.payload) > max_len:
             raise MissionConfigError(f'{where}: payload {b.payload!r} exceeds '
                                      f'qr.max_payload_length')
@@ -464,8 +558,12 @@ def parse_mission(data):
         boxes.append(b)
 
     joint_loads = _parse_joint_loads(data.get('joint_loads'), boxes, pickups, destinations)
+    for b in boxes:
+        if b.via and joint_loads and any(b.box_id in jl.parts for jl in joint_loads):
+            raise MissionConfigError(f'{b.box_id}: a part of a joint load has no handover')
     return MissionConfig(edge, max_len, load, staging_gap, fork_tip, home, pickups,
-                         destinations, tuple(boxes), pickup_surfaces, joint_loads)
+                         destinations, tuple(boxes), pickup_surfaces, joint_loads,
+                         tuple(transfers))
 
 
 def _read_yaml(path):

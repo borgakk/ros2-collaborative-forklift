@@ -253,6 +253,18 @@ class MissionConfig:
         d = self.destinations.get(dest_id)
         return d is not None and d.surface_height == 0.0
 
+    def load_model(self, box_id):
+        """
+        Return the name of the Gazebo model of a box.
+
+        A box that has its own mass (different from `load.mass`) has its own model, which
+        carries the mass in its name. Thus the other missions keep the model of the common mass.
+        """
+        mass = self.box(box_id).mass
+        if mass is None or mass == self.load.mass:
+            return f'qr_load_{box_id.lower()}'
+        return f'qr_load_{box_id.lower()}_{mass:g}kg'
+
     def box_mass(self, box_id):
         """Return the mass of a box in kg: its own `mass`, else the common load.mass."""
         for b in self.boxes:

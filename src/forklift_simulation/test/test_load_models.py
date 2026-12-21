@@ -54,7 +54,7 @@ def test_every_mission_box_has_a_model_with_its_payload(regenerated):
         for box in mission.boxes:
             if mission.joint_of(box.box_id):
                 continue                      # a part of a joint load (see the test below)
-            name = gen.model_name(box.box_id)
+            name = mission.load_model(box.box_id)
             assert written.get(name) == box.payload
             texture = cv2.imread(str(MODELS / name / 'materials' / 'textures' / f'{name}.png'), 0)
             assert cv2.QRCodeDetector().detectAndDecode(texture)[0] == box.payload
@@ -76,7 +76,7 @@ def test_texture_file_names_are_unique():
 
 def test_decoys_are_not_valid_mission_payloads(regenerated):
     _, written = regenerated
-    mission_models = {gen.model_name(b.box_id) for m in MISSIONS for b in m.boxes}
+    mission_models = {m.load_model(b.box_id) for m in MISSIONS for b in m.boxes}
     mission_models |= {gen.model_name(j.load_id) for m in MISSIONS for j in m.joint_loads}
     for name, payload in written.items():
         if name not in mission_models:
@@ -126,3 +126,15 @@ def test_a_joint_load_is_one_rigid_model_with_a_qr_code_for_each_part(regenerate
         texture = MODELS / name / 'materials' / 'textures' / f'{name}_{box_id.lower()}.png'
         decoded = cv2.QRCodeDetector().detectAndDecode(cv2.imread(str(texture), 0))[0]
         assert decoded == mission.box(box_id).payload
+
+
+def test_a_heavy_box_has_a_model_with_its_mass_and_the_common_model_is_unchanged():
+    heavy = [m for m in MISSIONS for b in m.boxes if m.box_mass(b.box_id) != m.load.mass]
+    assert heavy, 'the heavy mission (warehouse_mission_heavy.yaml) is not found'
+    for mission in heavy:
+        for box in mission.boxes:
+            mass = mission.box_mass(box.box_id)
+            sdf = ET.parse(MODELS / mission.load_model(box.box_id) / 'model.sdf').getroot()
+            assert float(sdf.find('.//inertial/mass').text) == mass
+            common = ET.parse(MODELS / gen.model_name(box.box_id) / 'model.sdf').getroot()
+            assert float(common.find('.//inertial/mass').text) == mission.load.mass

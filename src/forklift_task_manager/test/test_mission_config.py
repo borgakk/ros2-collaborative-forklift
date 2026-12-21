@@ -476,3 +476,16 @@ def test_box_mass_overrides_the_load_mass():
 def test_invalid_box_mass_rejected(bad):
     with pytest.raises(MissionConfigError, match='mass'):
         parse_mission(mutated(lambda d: d['boxes'][0].update(mass=bad)))
+
+
+def test_a_box_with_its_own_mass_has_its_own_model():
+    cfg = parse_mission(mutated(lambda d: d['boxes'][0].update(mass=200.0)))
+    first, second = cfg.boxes[0].box_id, cfg.boxes[1].box_id
+    assert cfg.load_model(first) == f'qr_load_{first.lower()}_200kg'
+    assert cfg.load_model(second) == f'qr_load_{second.lower()}'      # the common model
+
+
+def test_a_box_with_the_common_mass_keeps_the_common_model():
+    cfg = parse_mission(mutated(lambda d: d['boxes'][0].update(mass=d['load']['mass'])))
+    box = cfg.boxes[0].box_id
+    assert cfg.load_model(box) == f'qr_load_{box.lower()}'

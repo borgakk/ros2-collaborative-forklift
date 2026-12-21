@@ -72,7 +72,7 @@ def spawn_loads(context):
             if mission.joint_of(box.box_id) is not None:
                 continue                     # a part of a joint load: one model for all parts
             pose = mission.pickups[box.pickup]
-            model = f'qr_load_{box.box_id.lower()}'
+            model = mission.load_model(box.box_id)
             actions.append(_spawn(f'load_{box.box_id.lower()}',
                                   _model_file(models_dir, model, box.payload),
                                   pose.x, pose.y, pose.yaw,

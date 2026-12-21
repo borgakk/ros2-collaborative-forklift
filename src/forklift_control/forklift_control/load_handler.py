@@ -882,14 +882,15 @@ class LoadHandler(Node):
             await self.sleep(self.settle_time)
             load_kg = await self.measure_load(self.measure_time)
             result.measured_load_kg = load_kg
-            if not load_supported(load_kg, self.mission.load.mass, self.load_low, self.load_high):
+            expected_kg = self.mission.box_mass(box.box_id)
+            if not load_supported(load_kg, expected_kg, self.load_low, self.load_high):
                 # Recoverable: lower the forks and move rearward with no load.
                 await self.set_fork(hp.insert, goal_handle)
                 staging = docking_pose(target.estimate(), self.staging_standoff())
                 await self.drive_to(goal_handle, 'back_out', lambda: staging,
                                     self.reverse_gains, reverse=True, box_id=box.box_id)
                 raise HandlingFailure('PICKUP_NOT_VERIFIED', f'lift effort indicates '
-                                      f'{load_kg:.1f} kg, expected ~{self.mission.load.mass:.0f}')
+                                      f'{load_kg:.1f} kg, expected ~{expected_kg:.0f}')
             log.info(f'pickup verified: {load_kg:.1f} kg on the forks')
             await self.set_loaded(True)
             await self.joint_gate(goal_handle, box.box_id, 'lifted')

@@ -77,9 +77,13 @@ unless a row says no people). The Gazebo test files (`test_sim_*`) were **not** 
 
 * **Per-box mass (`mission:=heavy`, 2026-12-21).** BOX_C weighs 200 kg in the mission file; the
   allocator gives it only to the high-lift robot (limit 500 kg; the Mecanum robot has 150 kg).
-  Gazebo, small hall, no people: 2 of 2 passed (188 s and 291 s, 3.3 and 4.5 cm), BOX_C always
-  to `forklift_1`. The mass is used by the allocator only: the model in Gazebo still weighs the
-  common `load.mass` (30 kg) and the lift check expects it.
+  The box is really 200 kg in Gazebo: a box with its own mass has its own model
+  (`qr_load_box_c_200kg`), and the lift check expects the mass of the box, not `load.mass`. The
+  other missions keep the 30 kg models. Gazebo, small hall, no people: `heavy` 1 of 1 (155 s,
+  8.9 cm; the lift measured 200.0 kg), `default` 1 of 1 (119 s, 7.2 cm). With BOX_C at `PICK_03`
+  (east) the two robots had to cross and stopped each other for 1000 s in 2 of 2 runs, so BOX_C
+  is now at `PICK_01`, next to the home of `forklift_1`. The deadlock itself (a swap that
+  does not resolve) is a weakness of the coordinator that was not studied.
 * **Handover.** See [handover_mission_plan.md](handover_mission_plan.md): on the rack 2 of 3, on
   the floor 1 of 3, solo 1 of 1 (no people).
 

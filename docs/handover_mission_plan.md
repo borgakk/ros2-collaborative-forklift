@@ -163,7 +163,7 @@ Gazebo, big hall, no people (`regress.py`):
 | Mission | Result | Mission time |
 |---|---|---|
 | `big_handover_deck` | 2 of 2 (worst 9.2 and 2.5 cm), then 1 of 1 failed after the merge with per-box-mass: forklift_1 at the ramp `OUT_1` (face 12.5 cm off the map, then 8.7 cm lateral) | 308 s, 301 s |
-| `big_handover` (floor stations) | 1 of 3: twice a pallet at `TRANSFER_2` was found 0.62 m / 17 deg off (cause not known; the stations are 3 m apart) or the mission stopped after a pause and resume 0.1 s apart (solved, see below) | 332 s (the passing run) |
+| `big_handover` (floor stations) | 1 of 3: once a pallet at `TRANSFER_2` was found 0.62 m / 17 deg off (cause not known; the stations are 3 m apart), once the mission stopped after a pause and resume 0.1 s apart (solved, see below) | 332 s (the passing run) |
 | `big_handover_solo` | 1 of 1 | 340 s |
 
 The handover on the rack is about 10 % shorter than solo in these few runs; this is not enough runs

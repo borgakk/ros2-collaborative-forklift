@@ -120,7 +120,7 @@ scripts/stop_sim.sh                   # stop every simulation process
 
 | Argument | Values |
 |---|---|
-| `mission:=` | `default` (3 boxes to the shelves), `racks` (3 boxes to the two-level racks), `carry` (the joint carry), `big`, `big_out`, `big_carry`, `big_handover` (the pallet handover) and `big_handover_solo` (its baseline) (for `world:=big`), the name of another variant `warehouse_mission_<name>.yaml` (for example `racks_east`), or the path of a mission file |
+| `mission:=` | `default` (3 boxes to the shelves), `racks` (3 boxes to the two-level racks), `carry` (the joint carry), `big`, `big_out`, `big_carry`, `big_handover` (the pallet handover) and `big_handover_solo` (its baseline) (for `world:=big`), `heavy` (BOX_Y weighs 200 kg, so only forklift_1 may take it), the name of another variant `warehouse_mission_<name>.yaml` (for example `racks_east`), or the path of a mission file |
 | `world:=` | `default` (the warehouse with two columns), `open` (no columns, wide places for the big load), `columns` (the same, the columns 5 m apart), `big` (a warehouse of 30 x 32 m with a dock and two rack aisles, use it with `mission:=big`, `big_out`, `big_carry` or `big_handover`), or the name of your own `worlds/warehouse_<name>.sdf` |
 | `gui:=true`, `rviz:=true` | the Gazebo window and RViz |
 | `start_mission:=true` | start the fleet mission when the robots are ready; without it send the goal yourself |

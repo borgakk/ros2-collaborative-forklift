@@ -131,6 +131,22 @@ sets the environment variable `FORKLIFT_MISSION_FILE`.
 | `big`, `big_out`, `big_carry` | `warehouse_mission_big*.yaml` | the big hall, with `world:=big` ([adding_places_and_maps.md](adding_places_and_maps.md)) |
 | `big_handover` | `warehouse_mission_big_handover.yaml` | the pallet handover: two legs for each box ([handover_mission_plan.md](handover_mission_plan.md)) |
 | `big_handover_solo` | `warehouse_mission_big_handover_solo.yaml` | the same pallets without a station: the baseline of the comparison |
+| `heavy` | `warehouse_mission_heavy.yaml` | BOX_A and BOX_B of the default mission, and BOX_Y of 200 kg: only forklift_1 (500 kg) may take it |
+
+### The mass of a box
+
+Every box has the mass `load.mass` (30 kg), unless the box gives its own `mass` (kg, > 0):
+
+```yaml
+boxes:
+  - {id: BOX_Y, destination: SHELF_02, pickup: PICK_03, mass: 200}
+```
+
+The fleet coordinator gives the allocator the mass of each box (`MissionConfig.box_mass()`), so a
+box heavier than the `max_load_kg` of a robot (`fleet.yaml`: 500 kg and 150 kg) is never given to
+that robot. `generate_load_models.py` gives the Gazebo model of the box the same mass, so the
+lift carries the real load too. One box ID has one model, so a box ID cannot have two masses in
+two missions: the heavy box is a new box, `BOX_Y` (model `qr_load_box_y`).
 
 ### Handover: a box with two legs
 

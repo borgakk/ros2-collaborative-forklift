@@ -152,7 +152,7 @@ The team: Can Karaağaoğlu, Borga Kasapoğlu, İrem Katrağ and Emre Yüksel (M
 - [x] Different max speeds per robot (the Mecanum robot: Nav2 1.3 m/s, standard 1.0 m/s; raised on 2026-12-13 from 1.0 and 0.8, with more wheel friction: 1.2 on the wheels, the floor and the Mecanum contact, 0.8 on the forks, 1.0 on the loads; measured in regression runs on 2026-12-17/18 (see `testing.md`): Nav2 is limited to 80 % for joint loads and while a robot carries a load); [x] the pickup/place approach speeds depend on the robot type (`load_handler` block of `forklift_mecanum.yaml`)
 - [x] High-lift robot: `max_travel` 2.0 m, mast 2.85 m, heavier counterweight, lift effort checked; [x] it places on the upper rack decks at 1.30 m (`racks`, `racks_east`); [ ] the static `east_rack` model (shelves at 1.0 m and 1.8 m) is used by no mission
 - [x] Fast robot: lift range 0.45 m and rated load 150 kg
-- [x] Payload capacity is a parameter in the physics (lift actuator effort, `rated_load`); [x] use it in the allocator (`max_load_kg`, `max_lift_height`; the mission has one load mass so far)
+- [x] Payload capacity is a parameter in the physics (lift actuator effort, `rated_load`); [x] use it in the allocator (`max_load_kg`, `max_lift_height`); [x] a box may have its own mass (`mass` in the mission, `mission:=heavy`)
 - [x] Mecanum robot: wheels and joints in xacro, hardware interfaces, `mecanum_drive_controller`, odometry, EKF (done, see `docs/robot_model.md`)
 - [x] Mecanum robot: footprint, faster Nav2 limits, pickup/place and the fleet mission (one run)
 - [x] Mecanum robot: Nav2 controller that uses lateral motion (MPPI with the Omni motion model); [ ] lateral-motion safety
@@ -348,8 +348,8 @@ overlap (pipeline). Run it with `world:=big mission:=big_handover`.
 
 ## 11. Open questions
 
-- What are the payload values for each load class? (The mission has one load mass, 30 kg. The
-  robots are rated 500 kg and 150 kg.)
+- What are the payload values for each load class? (A box may now have its own mass; the default
+  is 30 kg, and the mission `heavy` has a 200 kg box. The robots are rated 500 kg and 150 kg.)
 - Where are the transfer stations? (The hall is 16 x 12 m now. A bigger hall is open work, see
   section 7a.)
 - Which metrics go into the final report?

@@ -126,3 +126,25 @@ def test_a_joint_load_is_one_rigid_model_with_a_qr_code_for_each_part(regenerate
         texture = MODELS / name / 'materials' / 'textures' / f'{name}_{box_id.lower()}.png'
         decoded = cv2.QRCodeDetector().detectAndDecode(cv2.imread(str(texture), 0))[0]
         assert decoded == mission.box(box_id).payload
+
+
+def test_every_box_model_has_the_mass_of_its_box():
+    """The physics uses the same mass as the allocator (`mass` of a box, else load.mass)."""
+    for mission in MISSIONS:
+        for box in mission.boxes:
+            if mission.joint_of(box.box_id):
+                continue
+            sdf = ET.parse(MODELS / gen.model_name(box.box_id) / 'model.sdf')
+            assert float(sdf.find('.//inertial/mass').text) == mission.box_mass(box.box_id)
+
+
+def test_a_box_with_two_masses_is_rejected(tmp_path):
+    heavy = tmp_path / 'warehouse_mission_twice.yaml'
+    heavy.write_text(f'extends: {gen.DEFAULT_MISSION}\nboxes:\n'
+                     '  - {id: BOX_A, destination: SHELF_01, pickup: PICK_01, mass: 99}\n')
+    gen.ALL_MISSIONS.append(heavy)
+    try:
+        with pytest.raises(ValueError, match='two masses'):
+            gen.generate(out_dir=tmp_path / 'models')
+    finally:
+        gen.ALL_MISSIONS.remove(heavy)

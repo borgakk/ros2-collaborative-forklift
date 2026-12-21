@@ -10,6 +10,7 @@ find them through `model://` URIs.
 | `qr_load_box_g` to `qr_load_box_i` | Loads of the mission `racks_pick` |
 | `qr_load_box_j` to `qr_load_box_l` | Loads of the mission `racks_east` |
 | `qr_load_box_r`, `qr_load_box_s`, `qr_load_box_x` | Loads of the handover mission `big_handover` and of its baseline `big_handover_solo` (the label names the dock ramp, not the transfer station) |
+| `qr_load_box_y` | The 200 kg load of the mission `heavy` (only the high-lift robot can take it) |
 | `qr_load_big_1` | The joint load of the mission `carry`: one rigid model (pallet 0.8 x 2.4 m) with one QR label for each part (`BOX_M1`, `BOX_M2`) |
 | `qr_load_decoy_malformed` | Test decoy: the QR payload is not valid |
 | `qr_load_decoy_unknown_box` | Test decoy: the QR payload has a box ID that is not in the mission |

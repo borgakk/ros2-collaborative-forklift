@@ -53,7 +53,7 @@ def _collision_and_visual(link, name, pose, size, rgba):
                               f'</visual>'))
 
 
-def build_model_sdf(name, payload, load, qr_edge, n_modules):
+def build_model_sdf(name, payload, load, qr_edge, n_modules, mass=None):
     pallet_h, deck = load.pallet_height, load.deck_thickness
     model = ET.Element('model', name=name)
     ET.SubElement(model, 'static').text = 'false'
@@ -62,9 +62,10 @@ def build_model_sdf(name, payload, load, qr_edge, n_modules):
     # Inertia: a solid block around the pallet + box, with the
     # COM at the geometric center (approximation).
     total_h = pallet_h + load.box_height
-    ixx, iyy, izz = box_inertia(load.mass, load.pallet_depth, load.pallet_width, total_h)
+    mass = load.mass if mass is None else mass
+    ixx, iyy, izz = box_inertia(mass, load.pallet_depth, load.pallet_width, total_h)
     link.append(ET.fromstring(
-        f'<inertial><pose>0 0 {total_h / 2:.4f} 0 0 0</pose><mass>{load.mass}</mass>'
+        f'<inertial><pose>0 0 {total_h / 2:.4f} 0 0 0</pose><mass>{mass}</mass>'
         f'<inertia><ixx>{ixx:.5f}</ixx><iyy>{iyy:.5f}</iyy><izz>{izz:.5f}</izz>'
         f'<ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>'))
 
@@ -184,14 +185,19 @@ def generate(mission_path=None, decoys_path=DEFAULT_DECOYS, out_dir=PKG / 'model
     paths = ALL_MISSIONS if mission_path is None else [mission_path]
     missions = [load_mission(p) for p in paths]
     mission = missions[0]
-    loads, joints = [], {}
+    loads, joints, masses = [], {}, {}
     for m in missions:
         for b in m.boxes:
             if m.joint_of(b.box_id) is not None:
                 continue
-            if model_name(b.box_id) in {n for n, _ in loads}:
+            name, mass = model_name(b.box_id), m.box_mass(b.box_id)
+            if name in masses:
+                if masses[name] != mass:
+                    raise ValueError(f'{b.box_id} has two masses in the missions '
+                                     f'({masses[name]} and {mass} kg): give it a new id')
                 continue
-            loads.append((model_name(b.box_id), b.payload))
+            masses[name] = mass
+            loads.append((name, b.payload))
         for jl in m.joint_loads:
             layout = m.joint_layout(jl)
             joints[model_name(jl.load_id)] = (jl, layout, [
@@ -207,7 +213,8 @@ def generate(mission_path=None, decoys_path=DEFAULT_DECOYS, out_dir=PKG / 'model
         # name. With the same names in different model folders, all models showed the first label.
         cv2.imwrite(str(tex_dir / f'{name}.png'), label)
         (tex_dir.parents[1] / 'model.sdf').write_text(
-            build_model_sdf(name, payload, mission.load, mission.qr_edge_length, n))
+            build_model_sdf(name, payload, mission.load, mission.qr_edge_length, n,
+                            masses.get(name)))
         (tex_dir.parents[1] / 'model.config').write_text(build_model_config(name, payload))
         written[name] = payload
     for name, (jl, layout, parts, load) in joints.items():
